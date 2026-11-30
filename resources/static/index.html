@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <title>Tenderski Kalkulator</title>
+  <link rel="stylesheet" href="styles.css?v=20261127-03" />
+</head>
+<body class="app-loading">
+  <div id="appLoadingScreen" class="app-loading-screen" role="status" aria-live="polite" aria-label="Učitavanje aplikacije">
+    <div class="app-loading-card">
+      <span class="app-loading-spinner" aria-hidden="true"></span>
+      <strong>Učitavanje podataka...</strong>
+    </div>
+  </div>
+  <main class="app">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img class="topbar-logo" src="assets/logo.png" alt="Logo kompanije" />
+        <div class="topbar-copy">
+          <span class="topbar-eyebrow">Radni prostor za ponude</span>
+          <h1>Tenderski kalkulator</h1>
+          <p>Priprema, obračun i poređenje tenderskih stavki na jednom mjestu.</p>
+        </div>
+      </div>
+      <div class="topbar-status" aria-label="Status aplikacije">
+        <span class="topbar-status-dot" aria-hidden="true"></span>
+        Spremno za rad
+      </div>
+    </header>
+
+    <section class="tools-bar workspace-bar">
+      <div class="workspace-tabs" aria-label="Glavne sekcije">
+        <button id="toggleTendersBtn" class="workspace-tender-btn" type="button" aria-expanded="false">Tenderi</button>
+        <a class="workspace-tab is-active" href="#tenderDetails" data-section-link="tenderDetails">Ponuda</a>
+        <a class="workspace-tab" href="#itemsSection" data-section-link="itemsSection">Stavke</a>
+        <a class="workspace-tab" href="#totalsSection" data-section-link="totalsSection">Pregled</a>
+        <a class="workspace-tab" href="#scenariosSection" data-section-link="scenariosSection">Scenariji</a>
+      </div>
+      <div class="workspace-actions">
+        <button id="saveTenderBtn" class="workspace-save-btn" type="button">Sačuvaj</button>
+        <button id="importExcelBtn" class="import-btn" type="button">Uvoz PDF / Excel</button>
+        <button id="exportExcelBtn" type="button">Izvoz Excel</button>
+        <button id="exportBasicExcelBtn" type="button">Izvoz Excel Osnovni</button>
+        <button id="printBtn" type="button">Ispis</button>
+      </div>
+      <div class="workspace-account">
+        <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmjene su sačuvane</span>
+        <button id="themeToggleBtn" class="theme-toggle-btn" type="button" aria-pressed="false" title="Promijeni temu">Tamna tema</button>
+        <a class="nav-link-btn" href="account.html">Nalog</a>
+        <button id="logoutBtn" class="logout-btn" type="button">Odjava</button>
+      </div>
+    </section>
+
+    <input id="importFileInput" class="visually-hidden" type="file" accept=".pdf,.xlsx,.xls,.xml,.csv,.txt" />
+    <dialog id="importDialog" class="import-dialog">
+      <form method="dialog" class="import-dialog-card">
+        <div class="import-dialog-head">
+          <div>
+            <span class="section-kicker">Uvoz podataka</span>
+            <h2>Pregled uvezenih stavki</h2>
+          </div>
+          <button class="dialog-close" value="cancel" type="submit" aria-label="Zatvori">Zatvori</button>
+        </div>
+        <div class="import-steps" aria-label="Koraci uvoza">
+          <span class="is-complete">1. Dokument</span><span class="is-active">2. Provjera stavki</span><span>3. Uvoz</span>
+        </div>
+        <div id="importSummary" class="import-summary"></div>
+        <fieldset class="import-mode">
+          <legend>Gdje ubaciti podatke?</legend>
+          <label><input type="radio" name="importMode" value="new" checked /> <span>Napravi novi tender <small>Preporučeno</small></span></label>
+          <label><input type="radio" name="importMode" value="append" /> <span>Dodaj u trenutni tender</span></label>
+          <label><input type="radio" name="importMode" value="replace" /> <span>Zamijeni trenutne stavke</span></label>
+        </fieldset>
+        <div class="import-dialog-actions">
+          <button id="downloadImportTemplateBtn" value="default" type="button">Preuzmi Excel/CSV šablon</button>
+          <button value="cancel" type="submit">Odustani</button>
+          <button id="confirmImportBtn" class="primary-action" value="default" type="button">Uvezi stavke</button>
+        </div>
+      </form>
+    </dialog>
+
+    <section id="tendersPanel" class="tenders-panel hidden">
+      <div class="tenders-panel-head">
+        <h2>Moji tenderi</h2>
+        <button id="newTenderBtn" type="button">+ Novi tender</button>
+      </div>
+      <div id="tendersList" class="tenders-list"></div>
+    </section>
+
+    <div class="setup-grid">
+    <section id="tenderDetails" class="meta page-section">
+      <div class="panel-heading">
+        <span class="section-kicker">Osnovni podaci</span>
+        <h2>Podaci o ponudi</h2>
+      </div>
+      <label>
+        Naziv tendera
+        <input id="tenderName" type="text" placeholder="Npr. Nabavka kancelarijskog materijala" />
+      </label>
+      <label>
+        Broj ponude
+        <input id="offerNumber" type="text" placeholder="Npr. 2026-02-17-01" />
+      </label>
+      <label>
+        PDV (%)
+        <input id="vatRate" type="number" min="0" step="0.01" value="17" />
+      </label>
+    </section>
+
+    <section class="category-panel">
+      <div class="category-panel-head">
+        <h2>Kategorije stavki</h2>
+        <small>Organizuj stavke po grupama za pregledniji tender.</small>
+      </div>
+      <div class="category-manager">
+        <div class="category-controls">
+          <input id="categoryInput" type="text" placeholder="Npr. Potrosni materijal" />
+          <button id="addCategoryBtn" type="button">Dodaj kategoriju</button>
+        </div>
+        <small id="categoryList"></small>
+      </div>
+    </section>
+    </div>
+
+    <section id="printMeta" class="print-meta" aria-hidden="true">
+      <div><strong>Naziv tendera:</strong> <span id="printTenderName">-</span></div>
+      <div><strong>Broj ponude:</strong> <span id="printOfferNumber">-</span></div>
+      <div><strong>PDV (%):</strong> <span id="printVatRate">17</span></div>
+    </section>
+
+    <div id="itemsSection" class="section-heading table-section-heading page-section">
+      <div>
+        <span class="section-kicker">Radna tabela</span>
+        <h2>Specifikacija stavki</h2>
+      </div>
+      <p>Unesite količine i cijene, a iznosi se obračunavaju automatski.</p>
+    </div>
+
+    <section class="table-controls" aria-label="Alati za pregled stavki">
+      <label class="table-search" for="itemSearch">
+        <span>Pretraži stavke</span>
+        <input id="itemSearch" type="search" placeholder="Opis, broj, kategorija ili materijal…" autocomplete="off" />
+      </label>
+      <label class="table-filter" for="itemFilter">
+        <span>Prikaz</span>
+        <select id="itemFilter">
+          <option value="all">Sve stavke</option>
+          <option value="incomplete">Samo nepotpune</option>
+          <option value="complete">Samo kompletne</option>
+        </select>
+      </label>
+      <div class="table-view-actions">
+        <button id="laptopViewBtn" type="button" aria-pressed="false">Laptop prikaz</button>
+        <button id="compactTableBtn" type="button" aria-pressed="false">Kompaktni prikaz</button>
+        <button id="collapseAllBtn" type="button">Sažmi kategorije</button>
+        <button id="expandAllBtn" type="button">Proširi kategorije</button>
+      </div>
+      <div id="rowQualitySummary" class="row-quality-summary" role="status">0 stavki</div>
+    </section>
+
+    <section class="table-wrap calc-table-wrap">
+      <table id="calcTable">
+        <colgroup>
+          <col style="width:90px" />
+          <col style="width:360px" />
+          <col style="width:340px" />
+          <col style="width:760px" />
+          <col style="width:110px" />
+          <col style="width:110px" />
+          <col style="width:140px" />
+          <col style="width:140px" />
+          <col style="width:140px" />
+          <col style="width:140px" />
+          <col style="width:140px" />
+          <col style="width:140px" />
+          <col style="width:140px" />
+          <col style="width:140px" />
+          <col style="width:220px" />
+          <col style="width:180px" />
+        </colgroup>
+        <thead>
+          <tr class="spec-title">
+            <th colspan="16">SPECIFIKACIJA RADOVA</th>
+          </tr>
+          <tr>
+            <th>Red.br.</th>
+            <th>Opis</th>
+            <th>Opis 2</th>
+            <th>Materijal</th>
+            <th>Jedinica mjere</th>
+            <th>Kolicina</th>
+            <th>Jedinicna cijena</th>
+            <th>Iznos bez PDV</th>
+            <th class="calc-col-alt1"><input id="altPrice1Label" class="calc-header-input" type="text" value="Jedinicna cijena 1" /></th>
+            <th class="calc-col-alt1"><input id="altTotal1Label" class="calc-header-input" type="text" value="Ukupan iznos 1" /></th>
+            <th class="calc-col-alt2"><input id="altPrice2Label" class="calc-header-input" type="text" value="Jedinicna cijena 2" /></th>
+            <th class="calc-col-alt2"><input id="altTotal2Label" class="calc-header-input" type="text" value="Ukupan iznos 2" /></th>
+            <th class="calc-col-alt3"><input id="altPrice3Label" class="calc-header-input" type="text" value="Jedinicna cijena 3" /></th>
+            <th class="calc-col-alt3"><input id="altTotal3Label" class="calc-header-input" type="text" value="Ukupan iznos 3" /></th>
+            <th>Opis</th>
+            <th>Akcija</th>
+          </tr>
+        </thead>
+        <tbody id="rowsBody"></tbody>
+      </table>
+    </section>
+
+    <section id="printCalcTableWrap" class="print-calc-table-wrap" aria-hidden="true"></section>
+
+    <div id="totalsSection" class="section-heading summary-section-heading page-section">
+      <div>
+        <span class="section-kicker">Finansijski pregled</span>
+        <h2>Ukupni iznosi</h2>
+      </div>
+    </div>
+
+    <section class="summary summary-primary">
+      <div class="card">
+        <span>Ukupno bez PDV-a:</span>
+        <strong id="sumNet">0,00 KM</strong>
+      </div>
+      <div class="card">
+        <span>Iznos PDV-a:</span>
+        <strong id="sumVat">0,00 KM</strong>
+      </div>
+      <div class="card total">
+        <span>Ukupno sa PDV-om:</span>
+        <strong id="sumGross">0,00 KM</strong>
+      </div>
+    </section>
+
+    <section class="summary alt-summary-grid">
+      <div class="alt-summary-row">
+        <div class="card alt-card alt-card-1">
+          <span>Cijena 1 bez PDV-a:</span>
+          <strong id="sumAlt1Net">0,00 KM</strong>
+        </div>
+        <div class="card alt-card alt-card-1">
+          <span>PDV cijena 1:</span>
+          <strong id="sumAlt1Vat">0,00 KM</strong>
+        </div>
+        <div class="card alt-card alt-card-1">
+          <span>Cijena 1 sa PDV-om:</span>
+          <strong id="sumAlt1Gross">0,00 KM</strong>
+        </div>
+      </div>
+      <div class="alt-summary-row">
+        <div class="card alt-card alt-card-2">
+          <span>Cijena 2 bez PDV-a:</span>
+          <strong id="sumAlt2Net">0,00 KM</strong>
+        </div>
+        <div class="card alt-card alt-card-2">
+          <span>PDV cijena 2:</span>
+          <strong id="sumAlt2Vat">0,00 KM</strong>
+        </div>
+        <div class="card alt-card alt-card-2">
+          <span>Cijena 2 sa PDV-om:</span>
+          <strong id="sumAlt2Gross">0,00 KM</strong>
+        </div>
+      </div>
+      <div class="alt-summary-row">
+        <div class="card alt-card alt-card-3">
+          <span>Cijena 3 bez PDV-a:</span>
+          <strong id="sumAlt3Net">0,00 KM</strong>
+        </div>
+        <div class="card alt-card alt-card-3">
+          <span>PDV cijena 3:</span>
+          <strong id="sumAlt3Vat">0,00 KM</strong>
+        </div>
+        <div class="card alt-card alt-card-3">
+          <span>Cijena 3 sa PDV-om:</span>
+          <strong id="sumAlt3Gross">0,00 KM</strong>
+        </div>
+      </div>
+    </section>
+
+    <section id="scenariosSection" class="auction page-section">
+      <h2>Razlicite cijene po umanjenju</h2>
+      <p class="auction-max">Maksimalna cijena (fiksna, bez PDV-a): <strong id="maxBasePrice">0,00 KM</strong></p>
+      <div class="table-wrap group-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Scenarij</th>
+              <th>Umanjenje %</th>
+              <th>Cijena nakon umanjenja</th>
+              <th>Akcija</th>
+            </tr>
+          </thead>
+          <tbody id="reductionScenariosBody"></tbody>
+        </table>
+      </div>
+      <div class="auction-actions">
+        <button id="addReductionScenarioBtn" type="button">+ Dodaj scenarij</button>
+      </div>
+    </section>
+
+    <section class="auction">
+      <h2>Razlicite cijene po umanjenju kategorija</h2>
+      <p class="auction-max">Maksimalna cijena (fiksna, bez PDV-a): <strong id="maxBasePriceByCategory">0,00 KM</strong></p>
+      <div class="table-wrap group-table">
+        <table>
+          <thead>
+            <tr id="categoryReductionScenariosHeadRow"></tr>
+          </thead>
+          <tbody id="categoryReductionScenariosBody"></tbody>
+        </table>
+      </div>
+      <div class="auction-actions">
+        <button id="addCategoryReductionScenarioBtn" type="button">+ Dodaj kategorijski scenarij</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="auth.js?v=20260306-01"></script>
+  <script src="app.js?v=20261127-05"></script>
+</body>
+</html>
+

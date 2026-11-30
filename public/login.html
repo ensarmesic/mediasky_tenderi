@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <title>Prijava | Tenderski Kalkulator</title>
+  <link rel="stylesheet" href="styles.css?v=20261120-09" />
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-brand">
+      <span class="login-badge">Siguran poslovni alat</span>
+      <img id="loginLogo" class="login-logo" src="assets/logo.png" alt="Logo kompanije" />
+      <h1>Tenderski Kalkulator</h1>
+      <p>Brže pripremite tačnu ponudu, organizujte materijale i zadržite jasan pregled svih izračuna.</p>
+      <div class="login-feature-grid">
+        <article class="login-feature-card">
+          <strong>Kontrola tendera</strong>
+          <small>Brzo kreiranje i čuvanje više ponuda.</small>
+        </article>
+        <article class="login-feature-card">
+          <strong>Materijali po stavkama</strong>
+          <small>Pregledan unos cijena, marži i PDV-a.</small>
+        </article>
+      </div>
+    </section>
+
+    <section class="login-card">
+      <h2>Prijava</h2>
+      <p class="login-subtitle">Unesite korisničko ime i lozinku za nastavak.</p>
+      <form id="loginForm" class="login-form" autocomplete="on">
+        <label for="username">Korisničko ime</label>
+        <input id="username" name="username" type="text" required autofocus />
+
+        <label for="password">Lozinka</label>
+        <input id="password" name="password" type="password" required />
+
+        <button id="loginSubmitBtn" type="submit">Prijavi se</button>
+        <p id="loginError" class="login-error" hidden>Pogresno korisnicko ime ili lozinka.</p>
+      </form>
+    </section>
+  </main>
+
+  <script src="login.js?v=20260220-01"></script>
+</body>
+</html>

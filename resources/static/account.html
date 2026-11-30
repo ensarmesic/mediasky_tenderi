@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <title>Nalog | Tenderski Kalkulator</title>
+  <link rel="stylesheet" href="styles.css?v=20261120-09" />
+</head>
+<body class="account-page">
+  <main class="app account-app">
+    <header class="topbar account-hero">
+      <img class="account-hero-logo" src="assets/logo.png" alt="Logo kompanije" />
+      <div class="topbar-copy">
+        <span class="topbar-eyebrow">Postavke i administracija</span>
+        <h1>Korisnički nalog</h1>
+        <p>Upravljajte pristupom, korisnicima i pregledom sistema.</p>
+      </div>
+    </header>
+
+    <section class="tools-bar account-toolbar">
+      <div class="tools-group">
+        <a class="nav-link-btn" href="index.html">Kalkulator</a>
+      </div>
+      <div class="tools-group tools-group--right">
+        <button id="logoutBtn" class="logout-btn" type="button">Odjava</button>
+      </div>
+    </section>
+
+    <section class="account-grid">
+      <article class="account-card">
+        <h2>Promjena lozinke</h2>
+        <p class="account-note">Prijavljeni korisnik: <strong id="currentUsername">-</strong></p>
+        <form id="passwordForm" class="account-form account-form--password">
+          <label for="currentPassword">Trenutna lozinka</label>
+          <input id="currentPassword" type="password" required />
+
+          <label for="newPassword">Nova lozinka</label>
+          <input id="newPassword" type="password" required minlength="4" />
+
+          <label for="confirmPassword">Potvrdi novu lozinku</label>
+          <input id="confirmPassword" type="password" required minlength="4" />
+
+          <button type="submit">Sačuvaj novu lozinku</button>
+          <p id="passwordMsg" class="account-msg" hidden></p>
+        </form>
+      </article>
+
+      <article id="dashboardCard" class="account-card" hidden>
+        <h2>Dashboard</h2>
+        <p class="account-note">Pregled stanja sistema i posljednjih izmjena.</p>
+        <div class="admin-stats" id="adminStats">
+          <div class="admin-stat"><span>Korisnici</span><strong id="statUsersTotal">0</strong></div>
+          <div class="admin-stat"><span>Aktivni korisnici</span><strong id="statUsersActive">0</strong></div>
+          <div class="admin-stat"><span>Tenderi</span><strong id="statTenders">0</strong></div>
+          <div class="admin-stat"><span>Stavke tendera</span><strong id="statTenderRows">0</strong></div>
+          <div class="admin-stat"><span>Ukupna vrijednost (neto)</span><strong id="statNetTotal">0,00 KM</strong></div>
+        </div>
+        <div class="table-wrap account-recent-wrap">
+          <table id="recentUpdatesTable">
+            <thead>
+              <tr>
+                <th>Korisnik</th>
+                <th>Tip</th>
+                <th>Vrijeme</th>
+              </tr>
+            </thead>
+            <tbody id="recentUpdatesBody"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article id="usersCard" class="account-card" hidden>
+        <h2>Korisnici</h2>
+        <p class="account-note">Maksimalno <span id="maxUsersValue">10</span> korisnika.</p>
+        <form id="userForm" class="account-form account-form--create-user">
+          <label for="newUsername">Novo korisničko ime</label>
+          <input id="newUsername" type="text" required />
+
+          <label for="newUserPassword">Lozinka</label>
+          <input id="newUserPassword" type="password" required minlength="4" />
+
+          <label class="account-check">
+            <input id="newUserAdmin" type="checkbox" />
+            <span>Administrator</span>
+          </label>
+
+          <button type="submit">Dodaj korisnika</button>
+          <p id="userMsg" class="account-msg" hidden></p>
+        </form>
+
+        <div class="table-wrap account-users-wrap">
+          <table id="usersTable">
+            <thead>
+              <tr>
+                <th>Korisnik</th>
+                <th>Uloga</th>
+                <th>Status</th>
+                <th>Kreiran</th>
+                <th>Admin promjena lozinke</th>
+                <th>Akcije</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="auth.js?v=20260306-01"></script>
+  <script src="account.js?v=20261120-01"></script>
+</body>
+</html>
