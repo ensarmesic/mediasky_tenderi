@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class TenderAnalysis extends Model
+{
+    public const STATUS_QUEUED = 'queued';
+    public const STATUS_PROCESSING = 'processing';
+    public const STATUS_COMPLETED = 'completed';
+    public const STATUS_FAILED = 'failed';
+
+    protected $fillable = [
+        'user_id', 'title', 'status', 'error_code', 'error_message', 'result', 'progress',
+        'submission_deadline', 'model', 'input_tokens', 'output_tokens', 'started_at', 'completed_at',
+        'pipeline_status', 'offer_value', 'pipeline_note', 'assessment', 'assessment_status', 'assessment_error', 'assessed_at',
+    ];
+
+    public const PIPELINE = [
+        'preparing' => 'U pripremi',
+        'submitted' => 'Ponuda predata',
+        'won' => 'Dobijeno',
+        'lost' => 'Nije dobijeno',
+        'skipped' => 'Ne učestvujemo',
+    ];
+
+    protected $casts = [
+        'result' => 'array',
+        'progress' => 'array',
+        'submission_deadline' => 'date:Y-m-d',
+        'started_at' => 'datetime',
+        'completed_at' => 'datetime',
+        'input_tokens' => 'integer',
+        'output_tokens' => 'integer',
+        'offer_value' => 'float',
+        'assessment' => 'array',
+        'assessed_at' => 'datetime',
+    ];
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(TenderDocument::class, 'analysis_id')->orderBy('id');
+    }
+
+    public function questions(): HasMany
+    {
+        return $this->hasMany(TenderQuestion::class, 'analysis_id')->orderBy('id');
+    }
+
+    public function drafts(): HasMany
+    {
+        return $this->hasMany(TenderDraft::class, 'analysis_id')->orderBy('id');
+    }
+
+    public function isBusy(): bool
+    {
+        return in_array($this->status, [self::STATUS_QUEUED, self::STATUS_PROCESSING], true);
+    }
+
+    public function storageDirectory(): string
+    {
+        return 'tenders/'.$this->id;
+    }
+
+    /** Kratak pregled za liste i dashboard. */
+    public function toSummary(): array
+    {
+        $result = $this->result ?? [];
+        $requirements = $result['requirements'] ?? [];
+        $progress = $this->progress ?? [];
+        $done = 0;
+        foreach (array_keys($requirements) as $index) {
+            if (!empty($progress['requirements.'.$index]['done'])) {
+                $done++;
+            }
+        }
+
+        return [
+            'id' => $this->id,
+            'title' => $this->title,
+            'status' => $this->status,
+            'error_message' => $this->error_message,
+            'contracting_authority' => $result['overview']['contracting_authority'] ?? '',
+            'procurement_number' => $result['overview']['procurement_number'] ?? '',
+            'estimated_value' => $result['overview']['estimated_value'] ?? '',
+            'submission_deadline' => $this->submission_deadline?->format('Y-m-d'),
+            'requirements_total' => count($requirements),
+            'requirements_done' => $done,
+            'items_total' => count($result['items'] ?? []),
+            'high_risks' => count(array_filter($result['risks'] ?? [], fn ($r) => ($r['severity'] ?? '') === 'high')),
+            'documents_count' => $this->documents_count ?? $this->documents()->count(),
+            'owner' => $this->user?->username,
+            'pipeline_status' => $this->pipeline_status ?? 'preparing',
+            'offer_value' => $this->offer_value,
+            'verdict' => $this->assessment['verdict'] ?? null,
+            'created_at' => $this->created_at?->toIso8601String(),
+            'completed_at' => $this->completed_at?->toIso8601String(),
+        ];
+    }
+}

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analiza tendera | MediaSky Tenderi</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
+</head>
+<body class="tk-app" data-page="analyses">
+  <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
+  <header id="tkNav"></header>
+
+  <main class="tk-page">
+    <div class="tk-page-header">
+      <div>
+        <span class="tk-eyebrow">Claude AI</span>
+        <h1 class="tk-page-title">Analiza tenderske dokumentacije</h1>
+        <p class="tk-page-subtitle">Claude čita kompletnu dokumentaciju, uključujući tabele i skenirane stranice, i izdvaja sve što je potrebno da ponuda prođe.</p>
+      </div>
+    </div>
+
+    <div id="aiNotice" class="tk-stack" style="margin-bottom:20px"></div>
+
+    <section class="tk-card" id="nova" aria-labelledby="uploadTitle">
+      <div class="tk-card-head">
+        <div>
+          <div class="tk-card-title" id="uploadTitle">Nova analiza</div>
+          <div class="tk-card-sub">Svi dokumenti jednog tendera analiziraju se zajedno</div>
+        </div>
+      </div>
+      <form class="tk-card-body tk-stack" id="uploadForm" style="gap:16px">
+        <label class="tk-dropzone" id="dropzone">
+          <input type="file" id="fileInput" multiple accept=".pdf,.docx,.xlsx,.txt,.csv,application/pdf" aria-describedby="dropHint" />
+          <span class="tk-dropzone-icon" id="dropIcon"></span>
+          <strong>Prevucite dokumente ovdje ili kliknite za odabir</strong>
+          <span class="tk-muted tk-small" id="dropHint">PDF, Word (.docx), Excel (.xlsx), TXT ili CSV · do 20 dokumenata · najviše 50 MB po dokumentu</span>
+        </label>
+
+        <div class="tk-file-list" id="fileList" hidden></div>
+
+        <div class="tk-row" id="uploadRow" hidden style="align-items:flex-end">
+          <div class="tk-field" style="flex:1 1 320px">
+            <label class="tk-label" for="analysisTitle">Naziv (nije obavezno)</label>
+            <input type="text" id="analysisTitle" maxlength="255" placeholder="Claude će predložiti naziv iz dokumentacije" />
+          </div>
+          <button type="button" class="tk-btn" id="clearFilesBtn">Očisti</button>
+          <button type="submit" class="tk-btn tk-btn-primary" id="submitBtn"></button>
+        </div>
+        <div id="uploadError" class="tk-alert tk-alert-danger" role="alert" hidden></div>
+
+        <div class="tk-steps">
+          <div class="tk-step"><b>1</b><div><strong>Svi dokumenti zajedno</strong>Tenderska dokumentacija, specifikacija, predmjer, nacrt ugovora i obrasci.</div></div>
+          <div class="tk-step"><b>2</b><div><strong>Analiza traje nekoliko minuta</strong>Možete napustiti stranicu; rezultat ostaje sačuvan.</div></div>
+          <div class="tk-step"><b>3</b><div><strong>Provjerite ključne podatke</strong>Claude navodi izvor svakog podatka, a konačnu odluku donosite vi.</div></div>
+        </div>
+      </form>
+    </section>
+
+    <section class="tk-card tk-section">
+      <div class="tk-card-head" style="flex-wrap:wrap">
+        <div class="tk-card-title">Sve analize</div>
+        <div class="tk-row">
+          <div class="tk-search"><span id="searchIcon"></span><input type="search" id="searchInput" placeholder="Pretraži naziv, organ, broj…" aria-label="Pretraga analiza" /></div>
+          <select id="statusFilter" aria-label="Filter statusa" style="width:auto">
+            <option value="">Svi statusi</option>
+            <option value="active">U toku</option>
+            <option value="completed">Završene</option>
+            <option value="failed">S greškom</option>
+          </select>
+          <select id="pipelineFilter" aria-label="Status tendera" style="width:auto">
+            <option value="">Svi tenderi</option>
+            <option value="preparing">U pripremi</option>
+            <option value="submitted">Ponuda predata</option>
+            <option value="won">Dobijeno</option>
+            <option value="lost">Nije dobijeno</option>
+            <option value="skipped">Ne učestvujemo</option>
+          </select>
+        </div>
+      </div>
+      <div class="tk-table-wrap">
+        <table class="tk-table">
+          <thead>
+            <tr>
+              <th>Tender</th>
+              <th>Rok za ponude</th>
+              <th>Checklista</th>
+              <th>Status</th>
+              <th class="tk-num">Kreirano</th>
+            </tr>
+          </thead>
+          <tbody id="analysesBody">
+            <tr><td colspan="5"><span class="tk-skeleton" style="width:50%"></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/shell.js?v=20261215-3"></script>
+  <script src="/js/analyses.js?v=20261215-3"></script>
+</body>
+</html>

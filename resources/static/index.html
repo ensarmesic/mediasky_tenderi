@@ -9,20 +9,24 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
-  <title>Tenderski Kalkulator</title>
-  <link rel="stylesheet" href="styles.css?v=20261127-03" />
+  <title>Kalkulator | MediaSky Tenderi</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="stylesheet" href="/styles.css?v=20261127-03" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
 </head>
-<body class="app-loading">
+<body class="app-loading tk-calculator" data-page="calculator">
+  <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
   <div id="appLoadingScreen" class="app-loading-screen" role="status" aria-live="polite" aria-label="Učitavanje aplikacije">
     <div class="app-loading-card">
       <span class="app-loading-spinner" aria-hidden="true"></span>
       <strong>Učitavanje podataka...</strong>
     </div>
   </div>
+  <header id="tkNav"></header>
   <main class="app">
-    <header class="topbar">
+    <header class="topbar tk-print-header">
       <div class="topbar-brand">
-        <img class="topbar-logo" src="assets/logo.png" alt="Logo kompanije" />
+        <img class="topbar-logo" src="/assets/logo.png" alt="Logo kompanije" />
         <div class="topbar-copy">
           <span class="topbar-eyebrow">Radni prostor za ponude</span>
           <h1>Tenderski kalkulator</h1>
@@ -44,17 +48,14 @@
         <a class="workspace-tab" href="#scenariosSection" data-section-link="scenariosSection">Scenariji</a>
       </div>
       <div class="workspace-actions">
+        <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmjene su sačuvane</span>
         <button id="saveTenderBtn" class="workspace-save-btn" type="button">Sačuvaj</button>
         <button id="importExcelBtn" class="import-btn" type="button">Uvoz PDF / Excel</button>
         <button id="exportExcelBtn" type="button">Izvoz Excel</button>
         <button id="exportBasicExcelBtn" type="button">Izvoz Excel Osnovni</button>
+        <button id="priceHistoryBtn" type="button">Cijene iz historije</button>
+        <button id="priceFormBtn" type="button">Obrazac za cijenu</button>
         <button id="printBtn" type="button">Ispis</button>
-      </div>
-      <div class="workspace-account">
-        <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmjene su sačuvane</span>
-        <button id="themeToggleBtn" class="theme-toggle-btn" type="button" aria-pressed="false" title="Promijeni temu">Tamna tema</button>
-        <a class="nav-link-btn" href="account.html">Nalog</a>
-        <button id="logoutBtn" class="logout-btn" type="button">Odjava</button>
       </div>
     </section>
 
@@ -319,8 +320,8 @@
     </section>
   </main>
 
-  <script src="auth.js?v=20260306-01"></script>
-  <script src="app.js?v=20261127-05"></script>
+  <script src="/js/shell.js?v=20261215-3"></script>
+  <script src="/app.js?v=20261215-3"></script>
 </body>
 </html>
 

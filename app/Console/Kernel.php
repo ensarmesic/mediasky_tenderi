@@ -12,7 +12,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        // Dnevni podsjetnici za rokove tendera i dokumente koji ističu.
+        $schedule->command('tenders:reminders')->dailyAt('07:00')->withoutOverlapping();
     }
 
     /**

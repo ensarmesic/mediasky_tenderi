@@ -1,11 +1,24 @@
 <?php
 use App\Http\Controllers\CalculatorController;
+use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\OfferController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\TenderAnalysisController;
 use Illuminate\Support\Facades\Route;
+
+// Stranice
 Route::get('/', [PageController::class, 'home']);
 Route::get('/login', [PageController::class, 'login']);
+Route::get('/dashboard', [PageController::class, 'dashboard']);
+Route::get('/analize', [PageController::class, 'analyses']);
+Route::get('/analize/{id}', [PageController::class, 'analysis'])->whereNumber('id');
+Route::get('/kalkulator', [PageController::class, 'calculator']);
 Route::get('/index.html', [PageController::class, 'calculator']);
+Route::get('/nalog', [PageController::class, 'account']);
+Route::get('/firma', [PageController::class, 'company']);
 Route::get('/account.html', [PageController::class, 'account']);
+
+// Kalkulator, prijava i administracija
 Route::prefix('api')->controller(CalculatorController::class)->group(function () {
  Route::get('/health','health'); Route::get('/me','me');
  Route::post('/login','login')->middleware('throttle:8,1'); Route::post('/logout','logout');
@@ -14,4 +27,57 @@ Route::prefix('api')->controller(CalculatorController::class)->group(function ()
  Route::post('/admin/toggle-user-active','toggleUserActive'); Route::post('/admin/reset-user-data','resetUserData');
  Route::get('/state','state'); Route::put('/state','saveState'); Route::get('/state-history','stateHistory');
  Route::post('/import-pdf','importPdf'); Route::post('/import-xlsx','importXlsx');
+});
+
+// Claude analiza tenderske dokumentacije
+Route::prefix('api')->middleware('session.user')->controller(TenderAnalysisController::class)->group(function () {
+    Route::get('/overview', 'overview');
+    Route::get('/analyses', 'index');
+    Route::post('/analyses', 'store')->middleware('throttle:10,1');
+    Route::get('/analyses/{id}', 'show')->whereNumber('id');
+    Route::patch('/analyses/{id}', 'update')->whereNumber('id');
+    Route::delete('/analyses/{id}', 'destroy')->whereNumber('id');
+    Route::post('/analyses/{id}/retry', 'retry')->whereNumber('id')->middleware('throttle:10,1');
+    Route::put('/analyses/{id}/progress', 'updateProgress')->whereNumber('id');
+    Route::get('/analyses/{id}/questions', 'questions')->whereNumber('id');
+    Route::post('/analyses/{id}/questions', 'ask')->whereNumber('id')->middleware('throttle:20,1');
+    Route::get('/analyses/{id}/documents/{documentId}', 'document')->whereNumber(['id', 'documentId']);
+    Route::get('/analyses/{id}/calculator-import', 'calculatorImport')->whereNumber('id');
+    Route::post('/analyses/{id}/assessment', 'assess')->whereNumber('id')->middleware('throttle:10,1');
+    Route::put('/analyses/{id}/pipeline', 'updatePipeline')->whereNumber('id');
+    Route::get('/analyses/{id}/drafts', 'drafts')->whereNumber('id');
+    Route::post('/analyses/{id}/drafts', 'createDraft')->whereNumber('id')->middleware('throttle:10,1');
+    Route::put('/analyses/{id}/drafts/{draftId}', 'updateDraft')->whereNumber(['id', 'draftId']);
+    Route::delete('/analyses/{id}/drafts/{draftId}', 'destroyDraft')->whereNumber(['id', 'draftId']);
+    Route::get('/analyses/{id}/drafts/{draftId}/docx', 'draftDocx')->whereNumber(['id', 'draftId']);
+});
+
+// Obavještenja e-mailom za prijavljenog korisnika
+Route::prefix('api/me')->middleware('session.user')->controller(CompanyController::class)->group(function () {
+    Route::get('/notifications', 'notifications');
+    Route::put('/notifications', 'saveNotifications');
+});
+
+// Firma: podaci, arhiva dokumenata, reference
+Route::prefix('api/company')->middleware('session.user')->controller(CompanyController::class)->group(function () {
+    Route::get('/profile', 'profile');
+    Route::put('/profile', 'saveProfile');
+    Route::get('/documents', 'documents');
+    Route::post('/documents', 'storeDocument');
+    Route::post('/documents/{id}', 'updateDocument')->whereNumber('id');
+    Route::delete('/documents/{id}', 'destroyDocument')->whereNumber('id');
+    Route::get('/documents/{id}/file', 'downloadDocument')->whereNumber('id');
+    Route::get('/references', 'references');
+    Route::post('/references', 'saveReference');
+    Route::put('/references/{id}', 'saveReference')->whereNumber('id');
+    Route::delete('/references/{id}', 'destroyReference')->whereNumber('id');
+});
+
+// Obrasci za ponudu (Word)
+Route::prefix('api')->middleware('session.user')->controller(OfferController::class)->group(function () {
+    Route::get('/analyses/{id}/forms', 'index')->whereNumber('id');
+    Route::get('/analyses/{id}/forms/all', 'downloadAll')->whereNumber('id');
+    Route::get('/analyses/{id}/forms/{form}', 'download')->whereNumber('id')->where('form', '[a-z0-9-]+');
+    Route::post('/price-form', 'priceForm');
+    Route::post('/price-history/suggest', 'suggestPrices');
 });

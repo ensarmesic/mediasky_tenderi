@@ -611,7 +611,10 @@ function applyPendingImport() {
   const mode = document.querySelector('input[name="importMode"]:checked')?.value || "new";
   if (mode === "new") {
     createTender();
-    if (tenderNameInput) tenderNameInput.value = pendingImport.fileName.replace(/\.[^.]+$/, "");
+    const importedName = pendingImport.source === "analysis"
+      ? String(pendingImport.fileName || "")
+      : String(pendingImport.fileName || "").replace(/\.[^.]+$/, "");
+    if (tenderNameInput) tenderNameInput.value = importedName;
   }
   if (mode === "replace" || mode === "new") {
     rows = [];
@@ -639,6 +642,10 @@ function applyPendingImport() {
     });
   });
   if (pendingImport.altLabels) applyAltColumnLabels(pendingImport.altLabels);
+  if (pendingImport.source === "analysis" && pendingImport.analysisId) {
+    const activeTender = allTenders.find((t) => t.id === activeTenderId);
+    if (activeTender) activeTender.analysisId = Number(pendingImport.analysisId);
+  }
   renderCategoryList();
   renderTable();
   syncPrintMeta();
@@ -3447,11 +3454,42 @@ function finishInitialLoad() {
   if (loadingScreen) loadingScreen.hidden = true;
 }
 
+/* Stavke koje je Claude izdvojio iz tenderske dokumentacije (/kalkulator?analiza=ID[&lot=N])
+   prolaze kroz isti dijalog za provjeru i uvoz kao PDF/Excel uvoz. */
+async function importFromAnalysisIfRequested() {
+  const params = new URLSearchParams(window.location.search);
+  const analysisId = params.get("analiza");
+  if (!analysisId || !/^\d+$/.test(analysisId)) return;
+  const lot = params.get("lot") || "";
+  window.history.replaceState(null, "", window.location.pathname);
+  try {
+    const query = lot ? `?lot=${encodeURIComponent(lot)}` : "";
+    const response = await fetch(`/api/analyses/${analysisId}/calculator-import${query}`, { headers: { Accept: "application/json" } });
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 404) {
+      throw new Error("Analiza ne postoji ili nemate pristup.");
+    }
+    if (!response.ok || !Array.isArray(result.rows)) {
+      throw new Error(result.message || "Stavke iz analize nije moguće učitati.");
+    }
+    pendingImport = result;
+    renderImportSummary(pendingImport);
+    importDialog?.showModal();
+  } catch (error) {
+    pendingImport = null;
+    const message = error instanceof Error ? error.message : "Stavke iz analize nije moguće učitati.";
+    if (typeof window.showToast === "function") window.showToast(message, "warn", 4000);
+  }
+}
+
 bootstrap()
   .catch((error) => {
     console.error("Početno učitavanje aplikacije nije uspjelo:", error);
   })
-  .finally(finishInitialLoad);
+  .finally(() => {
+    finishInitialLoad();
+    importFromAnalysisIfRequested();
+  });
 
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => {
@@ -3468,3 +3506,159 @@ window.addEventListener("afterprint", restoreCalculatorPrintLayout);
 
 
 
+
+
+/* Obrazac za cijenu ponude (Word) iz trenutnog tendera: popust, PDV, iznos slovima. */
+const priceFormBtn = document.getElementById("priceFormBtn");
+if (priceFormBtn) {
+  priceFormBtn.addEventListener("click", () => {
+    if (!rows.some((row) => toNum(row.qty) > 0 && toNum(row.price) > 0)) {
+      window.showToast?.("Unesite količine i cijene prije izrade obrasca.", "warn", 3500);
+      return;
+    }
+    const activeTender = allTenders.find((t) => t.id === activeTenderId);
+    const dialog = document.createElement("dialog");
+    dialog.className = "tk-dialog";
+    dialog.innerHTML = `<form method="dialog">
+      <div class="tk-dialog-body">
+        <h3 style="font-size:18px;margin:0">Obrazac za cijenu ponude</h3>
+        <p style="margin:0;color:var(--tk-muted);font-size:14px">Word dokument sa svim stavkama, ukupnim iznosima po lotovima, popustom, PDV-om i iznosom slovima.</p>
+        <label class="tk-field"><span class="tk-label">Popust (%)</span><input name="discount" type="number" min="0" max="100" step="0.01" value="0" class="tk-input" /></label>
+        <label class="tk-field"><span class="tk-label">Rok plaćanja (dana od prijema računa)</span><input name="days" type="number" min="0" max="365" value="" class="tk-input" placeholder="npr. 30" /></label>
+      </div>
+      <div class="tk-dialog-actions"><button type="button" class="tk-btn" data-cancel>Odustani</button><button type="submit" class="tk-btn tk-btn-primary">Preuzmi .docx</button></div>
+    </form>`;
+    document.body.appendChild(dialog);
+    const form = dialog.querySelector("form");
+    dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => dialog.remove());
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const submit = form.querySelector('[type="submit"]');
+      submit.disabled = true;
+      submit.textContent = "Priprema…";
+      try {
+        const response = await fetch("/api/price-form", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            tender: { ...currentStatePayload(), analysisId: activeTender?.analysisId || null },
+            discount_percent: Number(String(form.elements.discount.value || "0").replace(",", ".")) || 0,
+            payment_days: Number(form.elements.days.value || 0) || 0,
+          }),
+        });
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.message || "Obrazac nije moguće napraviti.");
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get("Content-Disposition") || "";
+        const match = disposition.match(/filename="?([^";]+)"?/i);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = match ? match[1] : "obrazac-za-cijenu.docx";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        dialog.close();
+      } catch (error) {
+        window.showToast?.(error.message, "warn", 4000);
+        submit.disabled = false;
+        submit.textContent = "Preuzmi .docx";
+      }
+    });
+    dialog.showModal();
+  });
+}
+
+
+/* Prijedlog cijena iz ranijih kalkulacija za stavke bez cijene. */
+const priceHistoryBtn = document.getElementById("priceHistoryBtn");
+if (priceHistoryBtn) {
+  priceHistoryBtn.addEventListener("click", async () => {
+    const candidates = rows.filter((row) => !isParentRow(row) && String(row.description || "").trim() && toNum(row.price) <= 0);
+    if (!candidates.length) {
+      window.showToast?.("Sve stavke već imaju cijenu.", "info", 3000);
+      return;
+    }
+    priceHistoryBtn.disabled = true;
+    let suggestions = {};
+    try {
+      const response = await fetch("/api/price-history/suggest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          tender_id: activeTenderId || "",
+          items: candidates.map((row) => ({ key: String(row.id), description: `${row.description || ""} ${row.description2 || ""}`, unit: row.unit || "" })),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Historija cijena nije dostupna.");
+      suggestions = data.suggestions || {};
+    } catch (error) {
+      window.showToast?.(error.message, "warn", 4000);
+      priceHistoryBtn.disabled = false;
+      return;
+    }
+    priceHistoryBtn.disabled = false;
+    const found = candidates.filter((row) => suggestions[String(row.id)]);
+    if (!found.length) {
+      window.showToast?.("Za ove stavke nema sličnih stavki s cijenom u ranijim kalkulacijama.", "info", 4000);
+      return;
+    }
+    const dialog = document.createElement("dialog");
+    dialog.className = "tk-dialog";
+    dialog.style.width = "min(980px, calc(100vw - 32px))";
+    dialog.innerHTML = `<form method="dialog">
+      <div class="tk-dialog-body">
+        <h3 style="font-size:18px;margin:0">Cijene iz ranijih kalkulacija</h3>
+        <p style="margin:0;color:var(--tk-muted);font-size:14px">Pronađeno ${found.length} od ${candidates.length} stavki bez cijene. Označite cijene koje želite preuzeti: prijedlog je zadnja cijena najsličnije stavke.</p>
+        <div style="max-height:58vh;overflow:auto;border:1px solid var(--tk-border);border-radius:10px">
+          <table class="tk-history-table">
+            <colgroup><col style="width:44px" /><col /><col /><col style="width:160px" /></colgroup>
+            <thead><tr><th><input type="checkbox" data-all checked aria-label="Odaberi sve" /></th><th>Stavka</th><th>Najsličnija ranija stavka</th><th style="text-align:right">Cijena (KM)</th></tr></thead>
+            <tbody>${found.map((row) => {
+              const s = suggestions[String(row.id)];
+              const range = s.count > 1 && s.min !== s.max ? `<div style="color:var(--tk-muted)">${s.count} sličnih: ${formatBam(s.min)} – ${formatBam(s.max)}</div>` : "";
+              return `<tr>
+                <td><input type="checkbox" data-row="${row.id}" checked /></td>
+                <td><b>${escapeHtml(row.itemCode || "")}</b> ${escapeHtml(String(row.description || "").slice(0, 140))}<div style="color:var(--tk-muted)">${escapeHtml(row.unit || "")}</div></td>
+                <td>${escapeHtml(String(s.description).slice(0, 140))}<div style="color:var(--tk-muted)">${escapeHtml(s.tender || "")} · sličnost ${Math.round(s.score * 100)}%${s.unit_match ? "" : " · druga jedinica mjere"}</div></td>
+                <td style="text-align:right"><input data-price="${row.id}" value="${escapeAttr(String(s.price).replace(".", ","))}" aria-label="Cijena" />${range}</td>
+              </tr>`;
+            }).join("")}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="tk-dialog-actions"><button type="button" class="tk-btn" data-cancel>Odustani</button><button type="submit" class="tk-btn tk-btn-primary">Primijeni odabrane cijene</button></div>
+    </form>`;
+    document.body.appendChild(dialog);
+    dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.querySelector("[data-all]").addEventListener("change", (event) => {
+      dialog.querySelectorAll("[data-row]").forEach((box) => { box.checked = event.target.checked; });
+    });
+    dialog.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      let applied = 0;
+      dialog.querySelectorAll("[data-row]").forEach((box) => {
+        if (!box.checked) return;
+        const row = rows.find((r) => String(r.id) === box.dataset.row);
+        const value = dialog.querySelector(`[data-price="${box.dataset.row}"]`).value.trim();
+        if (row && toNum(value) > 0) {
+          row.price = value;
+          applied++;
+        }
+      });
+      dialog.close();
+      if (applied) {
+        renderTable();
+        saveState();
+        window.showToast?.(`Preuzeto ${applied} cijena iz historije.`, "success", 3000);
+      }
+    });
+    dialog.showModal();
+  });
+}

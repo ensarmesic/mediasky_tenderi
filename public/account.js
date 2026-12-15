@@ -37,7 +37,8 @@ function clearMsg(el) {
 
 function formatDate(value) {
   if (!value) return "-";
-  const d = new Date(value.replace(" ", "T") + "Z");
+  const text = String(value);
+  const d = new Date(text.includes("T") ? text : text.replace(" ", "T") + "Z");
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleString("bs-BA");
 }
@@ -324,3 +325,32 @@ async function bootstrapAccount() {
 }
 
 bootstrapAccount();
+
+// Podsjetnici e-mailom
+const notifyForm = document.getElementById("notifyForm");
+if (notifyForm) {
+  const emailInput = document.getElementById("notifyEmail");
+  const enabledInput = document.getElementById("notifyEnabled");
+  fetch("/api/me/notifications", { headers: { Accept: "application/json" } })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (!data) return;
+      emailInput.value = data.notify_email || "";
+      enabledInput.checked = !!data.reminders_enabled;
+    })
+    .catch(() => {});
+  notifyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const response = await fetch("/api/me/notifications", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ notify_email: emailInput.value.trim() || null, reminders_enabled: enabledInput.checked }),
+    }).catch(() => null);
+    const data = response ? await response.json().catch(() => ({})) : {};
+    if (response && response.ok) {
+      window.showToast?.("Podešavanja obavještenja su sačuvana.", "success");
+    } else {
+      window.showToast?.(data.message || "Čuvanje nije uspjelo.", "warn", 3500);
+    }
+  });
+}

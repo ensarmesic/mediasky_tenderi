@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analiza | MediaSky Tenderi</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
+</head>
+<body class="tk-app" data-page="analyses">
+  <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
+  <header id="tkNav"></header>
+
+  <main class="tk-page">
+    <nav class="tk-breadcrumb tk-no-print" aria-label="Putanja">
+      <a href="/analize">Analiza tendera</a><span aria-hidden="true">/</span><span id="crumb">Učitavanje…</span>
+    </nav>
+
+    <div class="tk-detail-header">
+      <div style="flex:1 1 520px;min-width:0">
+        <div class="tk-row" style="align-items:center">
+          <h1 style="margin:0"><span id="titleEdit" class="tk-title-edit" role="textbox" aria-label="Naziv analize" spellcheck="false"><span class="tk-skeleton" style="width:340px;height:26px;display:inline-block"></span></span></h1>
+          <span id="statusBadge"></span>
+        </div>
+        <div class="tk-meta-row" id="metaRow"></div>
+      </div>
+      <div class="tk-page-actions tk-no-print" id="headerActions"></div>
+    </div>
+
+    <div id="notice" class="tk-stack" style="margin-bottom:16px"></div>
+    <div id="content"></div>
+  </main>
+
+  <script src="/js/shell.js?v=20261215-3"></script>
+  <script src="/js/analysis.js?v=20261215-3"></script>
+</body>
+</html>

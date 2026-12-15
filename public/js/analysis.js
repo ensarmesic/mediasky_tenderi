@@ -1,0 +1,1105 @@
+(function () {
+  "use strict";
+  const Tk = window.Tk;
+  const { api, ICONS, escapeHtml, formatDate, formatBytes, formatNumber, relativeDays, timeAgo, dateTile, showToast, confirmDialog, renderMarkdown, aiNotice, plural } = Tk;
+
+  const match = window.location.pathname.match(/\/analize\/(\d+)/);
+  const ANALYSIS_ID = match ? Number(match[1]) : null;
+
+  const els = {
+    crumb: document.getElementById("crumb"),
+    title: document.getElementById("titleEdit"),
+    status: document.getElementById("statusBadge"),
+    meta: document.getElementById("metaRow"),
+    actions: document.getElementById("headerActions"),
+    notice: document.getElementById("notice"),
+    content: document.getElementById("content"),
+  };
+
+  const STATUS = {
+    queued: ["U redu čekanja", "tk-badge-info is-pulsing"],
+    processing: ["Analiza u toku", "tk-badge-info is-pulsing"],
+    completed: ["Završeno", "tk-badge-success"],
+    failed: ["Greška", "tk-badge-danger"],
+  };
+
+  const CATEGORY_LABELS = {
+    exclusion: "Lična sposobnost (razlozi za isključenje)",
+    professional: "Sposobnost obavljanja profesionalne djelatnosti",
+    economic_financial: "Ekonomska i finansijska sposobnost",
+    technical_professional: "Tehnička i profesionalna sposobnost",
+    quality_standards: "Standardi kvaliteta",
+    technical_specification: "Tehnička specifikacija",
+    formal: "Formalni zahtjevi ponude",
+    other: "Ostali uslovi",
+  };
+
+  const SEVERITY = {
+    high: ["Visok rizik", "tk-badge-danger", 0],
+    medium: ["Srednji rizik", "tk-badge-warning", 1],
+    low: ["Nizak rizik", "tk-badge-info", 2],
+  };
+
+  const TABS = [
+    { key: "pregled", label: "Pregled" },
+    { key: "uslovi", label: "Uslovi", count: (r) => r.requirements.length },
+    { key: "dokumenti", label: "Dokumenti za ponudu", count: (r) => r.required_documents.length },
+    { key: "rokovi", label: "Rokovi", count: (r) => r.deadlines.length },
+    { key: "stavke", label: "Stavke", count: (r) => r.items.length },
+    { key: "obrasci", label: "Obrasci za ponudu" },
+    { key: "rizici", label: "Rizici", count: (r) => r.risks.length },
+    { key: "pitanja", label: "Pitaj Claude" },
+    { key: "izvori", label: "Izvori" },
+  ];
+
+  const SUGGESTIONS = [
+    "Koji su tačno uslovi za reference i kako se dokazuju?",
+    "Kolika je garancija za ozbiljnost ponude i u kojoj formi se dostavlja?",
+    "Da li je dozvoljeno podugovaranje i pod kojim uslovima?",
+    "Koji su penali za kašnjenje i ima li ograničenja?",
+  ];
+
+  const state = {
+    analysis: null,
+    documents: [],
+    questions: [],
+    archive: {},
+    drafts: [],
+    pipelineLabels: {},
+    extrasTimer: null,
+    offer: null,
+    offerLoaded: false,
+    ai: null,
+    activeTab: "pregled",
+    filters: { reqQuery: "", reqStatus: "all", itemQuery: "", itemLot: "" },
+    pollTimer: null,
+    questionTimer: null,
+    renderedStatus: null,
+  };
+
+  if (!ANALYSIS_ID) {
+    els.content.innerHTML = errorBox("Analiza nije pronađena.");
+    return;
+  }
+
+  /* ---------- Pomoćne ---------- */
+
+  function errorBox(message) {
+    return `<div class="tk-alert tk-alert-danger">${ICONS.alert}<div>${escapeHtml(message)}</div></div>`;
+  }
+
+  const STAGE_BADGES = {
+    with_offer: '<span class="tk-badge tk-badge-brand no-dot" title="Dokaz se dostavlja uz ponudu">Uz ponudu</span>',
+    after_award: '<span class="tk-badge tk-badge-warning no-dot" title="Dostavlja samo izabrani ponuđač, u roku koji odredi ugovorni organ">Nakon izbora</span>',
+  };
+
+  function stageBadge(stage) {
+    return STAGE_BADGES[stage] || "";
+  }
+
+  function legal(text) {
+    return text ? `<div class="tk-source tk-legal">${ICONS.shield}<span>${escapeHtml(text)}</span></div>` : "";
+  }
+
+  function source(text) {
+    return text ? `<div class="tk-source">${ICONS.file}<span>${escapeHtml(text)}</span></div>` : "";
+  }
+
+  function result() {
+    return state.analysis?.result || null;
+  }
+
+  function progressOf(section, index) {
+    return state.analysis?.progress?.[`${section}.${index}`] || null;
+  }
+
+  function counts(section) {
+    const list = result()?.[section] || [];
+    const done = list.filter((_, i) => progressOf(section, i)?.done).length;
+    return { done, total: list.length, percent: list.length ? Math.round((done / list.length) * 100) : 0 };
+  }
+
+  function value(text) {
+    return text ? `<div class="tk-kv-value">${escapeHtml(text)}</div>` : '<div class="tk-kv-value is-empty">Nije navedeno</div>';
+  }
+
+  function emptyState(icon, title, text) {
+    return `<div class="tk-card"><div class="tk-empty"><span class="tk-empty-icon">${ICONS[icon]}</span><strong>${escapeHtml(title)}</strong><span>${escapeHtml(text)}</span></div></div>`;
+  }
+
+  function calculatorUrl(lot = "") {
+    return `/kalkulator?analiza=${ANALYSIS_ID}${lot ? `&lot=${encodeURIComponent(lot)}` : ""}`;
+  }
+
+  /* ---------- Zaglavlje ---------- */
+
+  function renderHeader() {
+    const a = state.analysis;
+    document.title = `${a.title} | ${Tk.APP_NAME}`;
+    els.crumb.textContent = a.title;
+    if (document.activeElement !== els.title) els.title.textContent = a.title;
+    els.title.contentEditable = "true";
+
+    const [label, cls] = STATUS[a.status] || [a.status, ""];
+    els.status.innerHTML = `<span class="tk-badge ${cls}">${escapeHtml(label)}</span>`;
+
+    const meta = [];
+    if (a.contracting_authority) meta.push(`<span>${ICONS.building}${escapeHtml(a.contracting_authority)}</span>`);
+    if (a.procurement_number) meta.push(`<span>${ICONS.hash}${escapeHtml(a.procurement_number)}</span>`);
+    if (a.submission_deadline) meta.push(`<span>${ICONS.calendar}Rok za ponude: <b style="color:var(--tk-text)">${escapeHtml(formatDate(a.submission_deadline))}</b> (${escapeHtml(relativeDays(a.submission_deadline))})</span>`);
+    meta.push(`<span>${ICONS.file}${state.documents.length} ${plural(state.documents.length, "dokument", "dokumenta", "dokumenata")}</span>`);
+    if (a.owner) meta.push(`<span>${ICONS.user}${escapeHtml(a.owner)}</span>`);
+    els.meta.innerHTML = meta.join("");
+
+    const buttons = [];
+    if (a.status === "completed") {
+      if ((a.result?.items || []).length) {
+        buttons.push(`<a class="tk-btn tk-btn-primary" href="${calculatorUrl()}">${ICONS.calculator}<span>Prebaci u kalkulator</span></a>`);
+      }
+      buttons.push(`<button type="button" class="tk-btn" data-action="print">${ICONS.print}<span>Ispis</span></button>`);
+    }
+    if (a.status === "completed" || a.status === "failed") {
+      buttons.push(`<button type="button" class="tk-btn" data-action="retry">${ICONS.refresh}<span>${a.status === "failed" ? "Pokušaj ponovo" : "Ponovi analizu"}</span></button>`);
+    }
+    buttons.push(`<button type="button" class="tk-btn tk-btn-danger" data-action="delete"${a.status === "processing" ? " disabled" : ""}>${ICONS.trash}<span>Obriši</span></button>`);
+    els.actions.innerHTML = buttons.join("");
+  }
+
+  els.actions.addEventListener("click", async (event) => {
+    const action = event.target.closest("[data-action]")?.dataset.action;
+    if (action === "print") window.print();
+    if (action === "retry") retry();
+    if (action === "delete") remove();
+  });
+
+  async function saveTitle() {
+    const title = els.title.textContent.trim();
+    if (!state.analysis || title === state.analysis.title) return;
+    if (!title) {
+      els.title.textContent = state.analysis.title;
+      return;
+    }
+    try {
+      await api(`/api/analyses/${ANALYSIS_ID}`, { method: "PATCH", json: { title } });
+      state.analysis.title = title;
+      renderHeader();
+      showToast("Naziv je sačuvan.", "success");
+    } catch (error) {
+      els.title.textContent = state.analysis.title;
+      showToast(error.message, "error");
+    }
+  }
+
+  els.title.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      els.title.blur();
+    }
+    if (event.key === "Escape") {
+      els.title.textContent = state.analysis?.title || "";
+      els.title.blur();
+    }
+  });
+  els.title.addEventListener("blur", saveTitle);
+  els.title.addEventListener("paste", (event) => {
+    event.preventDefault();
+    const text = (event.clipboardData?.getData("text/plain") || "").replace(/\s+/g, " ");
+    document.execCommand("insertText", false, text);
+  });
+
+  async function retry() {
+    const completed = state.analysis.status === "completed";
+    if (completed) {
+      const ok = await confirmDialog({
+        title: "Ponoviti analizu?",
+        message: "Claude će ponovo pročitati dokumentaciju. Postojeći rezultat i označene stavke checkliste bit će zamijenjeni novim. Analiza se ponovo naplaćuje.",
+        confirmLabel: "Ponovi analizu",
+      });
+      if (!ok) return;
+    }
+    try {
+      await api(`/api/analyses/${ANALYSIS_ID}/retry`, { method: "POST" });
+      showToast("Analiza je ponovo pokrenuta.", "success");
+      state.renderedStatus = null;
+      load();
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  }
+
+  async function remove() {
+    const ok = await confirmDialog({
+      title: "Obrisati analizu?",
+      message: "Analiza, checklista, pitanja i uploadovani dokumenti bit će trajno obrisani.",
+      confirmLabel: "Obriši",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api(`/api/analyses/${ANALYSIS_ID}`, { method: "DELETE" });
+      showToast("Analiza je obrisana.", "success");
+      window.location.href = "/analize";
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  }
+
+  /* ---------- Stanja obrade ---------- */
+
+  function renderProcessing() {
+    const a = state.analysis;
+    const processing = a.status === "processing";
+    const started = a.started_at ? Math.max(0, Math.round((Date.now() - new Date(a.started_at).getTime()) / 1000)) : 0;
+    const elapsed = started ? `${Math.floor(started / 60)}:${String(started % 60).padStart(2, "0")}` : "";
+    const step = (label, status) => `<div class="tk-processing-step ${status}">${status === "is-done" ? ICONS.checkCircle : status === "is-active" ? '<span class="tk-spinner"></span>' : ICONS.clock}<span>${label}</span></div>`;
+
+    els.content.innerHTML = `<section class="tk-card"><div class="tk-processing">
+      <div class="tk-processing-orb">${ICONS.claude}</div>
+      <div>
+        <h2 style="font-size:20px">${processing ? "Claude analizira dokumentaciju" : "Analiza čeka na red"}</h2>
+        <p class="tk-muted" style="margin-top:6px;max-width:520px">Analiza obično traje 2 do 8 minuta, zavisno od obima dokumentacije. Možete napustiti ovu stranicu: rezultat ostaje sačuvan i pojavit će se automatski.</p>
+      </div>
+      <div class="tk-processing-steps">
+        ${step(`Dokumenti primljeni (${state.documents.length})`, "is-done")}
+        ${step("Claude čita dokumentaciju, tabele i obrasce", processing ? "is-active" : "")}
+        ${step("Izdvajanje uslova, dokumenata, rokova i predmjera", "")}
+        ${step("Checklista spremna", "")}
+      </div>
+      ${elapsed ? `<div class="tk-small tk-muted">Proteklo vrijeme: <span id="elapsed">${elapsed}</span></div>` : ""}
+    </div></section>`;
+  }
+
+  function renderFailed() {
+    const a = state.analysis;
+    els.content.innerHTML = `<div class="tk-alert tk-alert-danger">${ICONS.alert}<div><strong>Analiza nije uspjela</strong>${escapeHtml(a.error_message || "Došlo je do greške.")}</div></div>
+      <div class="tk-row" style="margin-top:16px"><button type="button" class="tk-btn tk-btn-primary" id="retryInline">${ICONS.refresh}<span>Pokušaj ponovo</span></button></div>
+      <section class="tk-card tk-section"><div class="tk-card-head"><div class="tk-card-title">Uploadovani dokumenti</div></div>${documentsList()}</section>`;
+    document.getElementById("retryInline").addEventListener("click", retry);
+  }
+
+  /* ---------- Završena analiza ---------- */
+
+  function renderCompleted() {
+    const r = result();
+    const tabs = TABS.map((t) => {
+      const count = t.count ? t.count(r) : null;
+      return `<button type="button" class="tk-tab${t.key === state.activeTab ? " is-active" : ""}" role="tab" id="tab-${t.key}" aria-controls="panel-${t.key}" aria-selected="${t.key === state.activeTab}" data-tab="${t.key}">${escapeHtml(t.label)}${count !== null ? `<span class="tk-tab-count">${count}</span>` : ""}</button>`;
+    }).join("");
+
+    els.content.innerHTML = `
+      <div class="tk-tabs" role="tablist" aria-label="Dijelovi analize">${tabs}</div>
+      ${TABS.map((t) => `<section class="tk-tab-panel" role="tabpanel" id="panel-${t.key}" aria-labelledby="tab-${t.key}"${t.key === state.activeTab ? "" : " hidden"}></section>`).join("")}
+    `;
+    renderOverview();
+    renderRequirements();
+    renderDocumentsChecklist();
+    renderDeadlines();
+    renderItems();
+    renderRisks();
+    renderQuestions();
+    renderSources();
+    renderOffer();
+  }
+
+  function selectTab(key, updateHash = true) {
+    if (!TABS.some((t) => t.key === key)) key = "pregled";
+    state.activeTab = key;
+    document.querySelectorAll(".tk-tab").forEach((tab) => {
+      const active = tab.dataset.tab === key;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll(".tk-tab-panel").forEach((panel) => {
+      panel.hidden = panel.id !== `panel-${key}`;
+    });
+    if (updateHash) history.replaceState(null, "", `#${key}`);
+    if (key === "pitanja") scrollChat();
+  }
+
+  els.content.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-tab]");
+    if (tab) {
+      selectTab(tab.dataset.tab);
+      return;
+    }
+    const goto = event.target.closest("[data-goto]");
+    if (goto) {
+      event.preventDefault();
+      selectTab(goto.dataset.goto);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
+  els.content.addEventListener("keydown", (event) => {
+    const tab = event.target.closest(".tk-tab");
+    if (!tab || !["ArrowRight", "ArrowLeft"].includes(event.key)) return;
+    const keys = TABS.map((t) => t.key);
+    const next = keys[(keys.indexOf(tab.dataset.tab) + (event.key === "ArrowRight" ? 1 : keys.length - 1)) % keys.length];
+    selectTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  });
+
+  window.addEventListener("hashchange", () => selectTab(window.location.hash.slice(1), false));
+
+  /* Pregled */
+
+  function renderOverview() {
+    const r = result();
+    const o = r.overview;
+    const req = counts("requirements");
+    const docs = counts("required_documents");
+    const upcoming = r.deadlines.filter((d) => d.date_iso).sort((a, b) => a.date_iso.localeCompare(b.date_iso)).slice(0, 4);
+    const highRisks = r.risks.filter((x) => x.severity === "high").slice(0, 3);
+
+    const kv = [
+      ["Predmet nabavke", o.subject],
+      ["Vrsta postupka", o.procedure_type],
+      ["Vrsta ugovora", o.procurement_type],
+      ["Procijenjena vrijednost", o.estimated_value],
+      ["Kriterij za dodjelu", o.award_criterion],
+      ["E-aukcija", o.e_auction],
+      ["Trajanje ugovora", o.contract_duration],
+      ["Mjesto isporuke / izvođenja", o.delivery_location],
+      ["Okvirni sporazum", o.framework_agreement],
+      ["Ugovorni organ", o.contracting_authority],
+    ].map(([label, text]) => `<div class="tk-kv-item"><div class="tk-kv-label">${escapeHtml(label)}</div>${value(text)}</div>`).join("");
+
+    const amendments = r.amendments.length ? `<section class="tk-card"><div class="tk-card-head"><div><div class="tk-card-title">Izmjene i pojašnjenja dokumentacije</div><div class="tk-card-sub">Već primijenjene u rokovima, uslovima i predmjeru</div></div><span class="tk-badge tk-badge-warning no-dot">${r.amendments.length}</span></div><ul class="tk-timeline">
+      ${r.amendments.map((m) => `<li><span class="tk-stat-icon is-amber">${ICONS.note}</span><div style="min-width:0"><div class="tk-timeline-label">${escapeHtml(m.document || "Izmjena dokumentacije")}${m.date_iso ? ` <span class="tk-muted tk-small">· ${escapeHtml(formatDate(m.date_iso))}</span>` : ""}</div><div class="tk-timeline-desc" style="color:var(--tk-text-2);white-space:pre-line">${escapeHtml(m.change)}</div>${source(m.source)}</div></li>`).join("")}
+      </ul></section>` : "";
+
+    const lots = o.lots.length ? `<section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Lotovi</div><span class="tk-badge tk-badge-brand no-dot">${o.lots.length}</span></div>
+      <div class="tk-table-wrap"><table class="tk-table"><thead><tr><th>Lot</th><th>Naziv</th><th class="tk-num">Procijenjena vrijednost</th></tr></thead><tbody>
+      ${o.lots.map((l) => `<tr><td class="tk-nowrap tk-strong">${escapeHtml(l.number)}</td><td>${escapeHtml(l.name)}</td><td class="tk-num">${escapeHtml(l.estimated_value || "—")}</td></tr>`).join("")}
+      </tbody></table></div></section>` : "";
+
+    const guarantees = r.guarantees.length ? `<section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Garancije</div></div><ul class="tk-timeline">
+      ${r.guarantees.map((g) => `<li><span class="tk-stat-icon is-amber">${ICONS.shield}</span><div style="min-width:0"><div class="tk-timeline-label">${escapeHtml(g.type)}</div>
+        <div class="tk-small" style="margin-top:2px">${[g.amount && `<b>${escapeHtml(g.amount)}</b>`, g.validity && `važenje: ${escapeHtml(g.validity)}`, g.form && escapeHtml(g.form)].filter(Boolean).join(" · ")}</div>${source(g.source)}</div></li>`).join("")}
+      </ul></section>` : "";
+
+    const criteria = r.evaluation_criteria.length ? `<section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Kriteriji za dodjelu ugovora</div></div>
+      <div class="tk-table-wrap"><table class="tk-table"><thead><tr><th>Kriterij</th><th class="tk-num">Ponder</th></tr></thead><tbody>
+      ${r.evaluation_criteria.map((c) => `<tr><td><div class="tk-strong">${escapeHtml(c.name)}</div>${c.description ? `<div class="tk-small tk-muted">${escapeHtml(c.description)}</div>` : ""}</td><td class="tk-num tk-strong">${escapeHtml(c.weight || "—")}</td></tr>`).join("")}
+      </tbody></table></div></section>` : "";
+
+    const bar = (label, c, tab) => `<div><div class="tk-row" style="justify-content:space-between;margin-bottom:6px"><a href="#${tab}" data-goto="${tab}" class="tk-strong" style="color:var(--tk-text)">${label}</a><span class="tk-small tk-muted">${c.done} / ${c.total}</span></div><div class="tk-progress"><span style="width:${c.percent}%"></span></div></div>`;
+
+    document.getElementById("panel-pregled").innerHTML = `<div class="tk-split">
+      <div class="tk-stack" style="gap:20px">
+        <section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Sažetak</div><span class="tk-badge tk-badge-brand no-dot">${ICONS.claude.replace("<svg", '<svg width="12" height="12"')} Claude</span></div>
+          <div class="tk-card-body"><p class="tk-summary-text">${escapeHtml(r.executive_summary || "Sažetak nije dostupan.")}</p></div></section>
+        <section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Osnovni podaci</div></div><div class="tk-kv">${kv}</div></section>
+        ${amendments}${lots}${guarantees}${criteria}
+      </div>
+      <aside class="tk-stack" style="gap:20px">
+        ${assessmentCard()}
+        ${pipelineCard()}
+        <section class="tk-card tk-card-body tk-stack" style="gap:16px">
+          <div class="tk-card-title">Spremnost ponude</div>
+          ${bar("Uslovi kvalifikacije", req, "uslovi")}
+          ${bar("Dokumenti za ponudu", docs, "dokumenti")}
+          <p class="tk-small tk-muted">Označavajte stavke kako prikupljate dokaze. Napredak vidi cijeli tim.</p>
+        </section>
+        <section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Ključni rokovi</div><a href="#rokovi" data-goto="rokovi" class="tk-small tk-strong">Svi rokovi</a></div>
+          ${upcoming.length ? `<ul class="tk-list">${upcoming.map((d) => `<li class="tk-list-item">${dateTile(d.date_iso)}<div class="tk-list-main"><div class="tk-list-title">${escapeHtml(d.label)}</div><div class="tk-list-sub">${escapeHtml([formatDate(d.date_iso), d.time, relativeDays(d.date_iso)].filter(Boolean).join(" · "))}</div></div></li>`).join("")}</ul>`
+            : '<div class="tk-card-body tk-muted tk-small">Rokovi s tačnim datumom nisu pronađeni.</div>'}
+        </section>
+        <section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Najveći rizici</div><a href="#rizici" data-goto="rizici" class="tk-small tk-strong">Svi rizici</a></div>
+          <div class="tk-card-body tk-stack" style="gap:10px">${highRisks.length ? highRisks.map((x) => `<div><div class="tk-row" style="gap:8px"><span class="tk-badge tk-badge-danger no-dot">Visok</span><span class="tk-strong">${escapeHtml(x.title)}</span></div>${x.recommendation ? `<div class="tk-small tk-muted" style="margin-top:4px">${escapeHtml(x.recommendation)}</div>` : ""}</div>`).join("")
+            : '<span class="tk-small tk-muted">Claude nije označio visoke rizike.</span>'}</div>
+        </section>
+        ${r.items.length ? `<section class="tk-card tk-card-body tk-stack" style="gap:10px"><div class="tk-card-title">Predmjer: ${r.items.length} ${plural(r.items.length, "stavka", "stavke", "stavki")}</div><p class="tk-small tk-muted">Prebacite stavke u kalkulator i odmah unosite cijene.</p><a class="tk-btn tk-btn-primary tk-btn-block" href="${calculatorUrl()}">${ICONS.calculator}<span>Prebaci u kalkulator</span></a></section>` : ""}
+      </aside>
+    </div>`;
+  }
+
+  /* Checklista: uslovi i dokumenti */
+
+  function checkItem(section, index, title, bodyHtml, badgesHtml) {
+    const p = progressOf(section, index);
+    const done = !!p?.done;
+    const note = p?.note || "";
+    return `<article class="tk-check-item${done ? " is-done" : ""}" data-section="${section}" data-index="${index}">
+      <button type="button" class="tk-checkbox" role="checkbox" aria-checked="${done}" aria-label="Označi: ${escapeHtml(title)}" data-check>${ICONS.check}</button>
+      <div style="min-width:0">
+        <div class="tk-check-title">${escapeHtml(title)}</div>
+        ${bodyHtml}
+        ${archiveChips(section, index)}
+        ${note ? `<div class="tk-check-note">${ICONS.note}<span><b>Bilješka:</b> ${escapeHtml(note)}${p?.by ? ` <span class="tk-muted">(${escapeHtml(p.by)})</span>` : ""}</span></div>` : ""}
+        <div class="tk-note-editor" hidden>
+          <textarea rows="2" maxlength="2000" placeholder="Npr. naručeno u sudu 12.01., stiže do petka">${escapeHtml(note)}</textarea>
+          <div class="tk-row"><button type="button" class="tk-btn tk-btn-primary tk-btn-sm" data-note-save>Sačuvaj bilješku</button><button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-note-cancel>Odustani</button></div>
+        </div>
+      </div>
+      <div class="tk-check-side">${badgesHtml}<button type="button" class="tk-btn tk-btn-ghost tk-btn-sm tk-no-print" data-note>${ICONS.note}<span>${note ? "Uredi" : "Bilješka"}</span></button></div>
+    </article>`;
+  }
+
+  const ARCHIVE_LABELS = { valid: "važi", expiring: "uskoro ističe", expired: "istekao", unknown: "bez roka" };
+
+  function archiveChips(section, index) {
+    const docs = state.archive?.[`${section}.${index}`];
+    if (!docs || !docs.length) return "";
+    return `<div class="tk-archive-match">${docs.map((d) => {
+      const until = d.usable_until ? ` do ${formatDate(d.usable_until)}` : "";
+      return `<a class="tk-archive-chip is-${escapeHtml(d.status)}" href="/firma#dokumenti" title="${escapeHtml(d.type_label)}">${d.status === "valid" ? ICONS.checkCircle : ICONS.clock}<span>U arhivi: ${escapeHtml(d.title)} · ${escapeHtml(ARCHIVE_LABELS[d.status] || "")}${escapeHtml(d.status === "unknown" ? "" : until)}</span></a>`;
+    }).join("")}</div>`;
+  }
+
+  function checklistToolbar(prefix) {
+    return `<div class="tk-checklist-toolbar tk-no-print">
+      <div class="tk-search">${ICONS.search}<input type="search" data-filter="${prefix}Query" placeholder="Pretraži…" value="${escapeHtml(state.filters.reqQuery)}" aria-label="Pretraga" /></div>
+      <select data-filter="reqStatus" aria-label="Prikaz">
+        <option value="all"${state.filters.reqStatus === "all" ? " selected" : ""}>Sve stavke</option>
+        <option value="open"${state.filters.reqStatus === "open" ? " selected" : ""}>Samo otvorene</option>
+        <option value="done"${state.filters.reqStatus === "done" ? " selected" : ""}>Samo završene</option>
+      </select>
+    </div>`;
+  }
+
+  function passesFilter(section, index, text) {
+    const q = state.filters.reqQuery.trim().toLowerCase();
+    const done = !!progressOf(section, index)?.done;
+    if (state.filters.reqStatus === "open" && done) return false;
+    if (state.filters.reqStatus === "done" && !done) return false;
+    return !q || text.toLowerCase().includes(q);
+  }
+
+  function renderRequirements() {
+    const panel = document.getElementById("panel-uslovi");
+    const reqs = result().requirements;
+    if (!reqs.length) {
+      panel.innerHTML = emptyState("list", "Nema izdvojenih uslova", "Claude nije pronašao uslove kvalifikacije u dokumentaciji.");
+      return;
+    }
+    const c = counts("requirements");
+    const groups = Object.keys(CATEGORY_LABELS).map((cat) => ({
+      cat,
+      items: reqs.map((r, i) => ({ r, i })).filter(({ r }) => r.category === cat),
+    })).filter((g) => g.items.length);
+
+    const html = groups.map((g) => {
+      const visible = g.items.filter(({ r, i }) => passesFilter("requirements", i, [r.title, r.description, r.evidence, r.source].join(" ")));
+      if (!visible.length) return "";
+      const done = g.items.filter(({ i }) => progressOf("requirements", i)?.done).length;
+      return `<div class="tk-group"><div class="tk-group-title">${escapeHtml(CATEGORY_LABELS[g.cat])}<span class="tk-muted">${done}/${g.items.length}</span></div>
+        ${visible.map(({ r, i }) => checkItem("requirements", i, r.title,
+          `${r.description ? `<div class="tk-check-desc">${escapeHtml(r.description)}</div>` : ""}${r.evidence ? `<div class="tk-check-evidence"><b>Dokaz:</b> ${escapeHtml(r.evidence)}</div>` : ""}<div class="tk-row" style="gap:4px 14px">${source(r.source)}${legal(r.legal_basis)}</div>`,
+          `${r.mandatory ? '<span class="tk-badge tk-badge-danger no-dot">Obavezno</span>' : '<span class="tk-badge no-dot">Neobavezno</span>'}${stageBadge(r.evidence_stage)}`)).join("")}
+      </div>`;
+    }).join("");
+
+    panel.innerHTML = `<div class="tk-card tk-card-body" style="margin-bottom:16px"><div class="tk-row" style="justify-content:space-between"><div><div class="tk-card-title">Uslovi kvalifikacije i prihvatljivosti</div><div class="tk-small tk-muted">${c.done} od ${c.total} ispunjeno</div></div><div style="flex:0 1 280px;min-width:160px"><div class="tk-progress"><span style="width:${c.percent}%"></span></div></div></div></div>
+      ${checklistToolbar("req")}
+      ${html || '<p class="tk-muted" style="padding:20px;text-align:center">Nijedna stavka ne odgovara filteru.</p>'}`;
+  }
+
+  function renderDocumentsChecklist() {
+    const panel = document.getElementById("panel-dokumenti");
+    const docs = result().required_documents;
+    if (!docs.length) {
+      panel.innerHTML = emptyState("file", "Nema spiska dokumenata", "Claude nije pronašao spisak dokumenata koje ponuda mora sadržavati.");
+      return;
+    }
+    const c = counts("required_documents");
+    const visible = docs.map((d, i) => ({ d, i })).filter(({ d, i }) => passesFilter("required_documents", i, [d.name, d.description, d.issued_by].join(" ")));
+    panel.innerHTML = `<div class="tk-card tk-card-body" style="margin-bottom:16px"><div class="tk-row" style="justify-content:space-between"><div><div class="tk-card-title">Sadržaj ponude</div><div class="tk-small tk-muted">${c.done} od ${c.total} dokumenata pripremljeno</div></div><div style="flex:0 1 280px;min-width:160px"><div class="tk-progress"><span style="width:${c.percent}%"></span></div></div></div></div>
+      ${checklistToolbar("req")}
+      ${[
+        ["U ponudi", visible.filter(({ d }) => d.stage !== "after_award")],
+        ["Nakon izbora (dostavlja samo izabrani ponuđač)", visible.filter(({ d }) => d.stage === "after_award")],
+      ].filter(([, list]) => list.length).map(([title, list]) => `<div class="tk-group"><div class="tk-group-title">${escapeHtml(title)}<span class="tk-muted">${list.length}</span></div>
+        ${list.map(({ d, i }) => {
+          const details = [d.form && `<b>Forma:</b> ${escapeHtml(d.form)}`, d.issued_by && `<b>Izdaje:</b> ${escapeHtml(d.issued_by)}`, d.max_age && `<b>Starost:</b> ${escapeHtml(d.max_age)}`].filter(Boolean).join(" · ");
+          return checkItem("required_documents", i, `${i + 1}. ${d.name}`,
+            `${d.description ? `<div class="tk-check-desc">${escapeHtml(d.description)}</div>` : ""}${details ? `<div class="tk-check-evidence">${details}</div>` : ""}${source(d.source)}`, "");
+        }).join("")}</div>`).join("") || '<p class="tk-muted" style="padding:20px;text-align:center">Nijedna stavka ne odgovara filteru.</p>'}`;
+  }
+
+  function rerenderChecklists() {
+    renderRequirements();
+    renderDocumentsChecklist();
+    renderOverview();
+    renderHeader();
+  }
+
+  els.content.addEventListener("input", (event) => {
+    const filter = event.target.dataset?.filter;
+    if (!filter) return;
+    const key = filter === "reqStatus" ? "reqStatus" : filter === "itemQuery" || filter === "itemLot" ? filter : "reqQuery";
+    state.filters[key] = event.target.value;
+    if (key.startsWith("item")) {
+      renderItems(true);
+    } else {
+      const panelId = event.target.closest(".tk-tab-panel")?.id;
+      const cursor = event.target.selectionStart;
+      renderRequirements();
+      renderDocumentsChecklist();
+      const again = document.querySelector(`#${panelId} [data-filter="${filter}"]`);
+      if (again && filter !== "reqStatus") {
+        again.focus();
+        try { again.setSelectionRange(cursor, cursor); } catch { /* select */ }
+      }
+    }
+  });
+
+  els.content.addEventListener("click", async (event) => {
+    const item = event.target.closest(".tk-check-item");
+    if (!item) return;
+    const section = item.dataset.section;
+    const index = Number(item.dataset.index);
+    const current = progressOf(section, index) || {};
+    const editor = item.querySelector(".tk-note-editor");
+
+    if (event.target.closest("[data-check]")) {
+      await saveProgress(section, index, !current.done, current.note || "");
+    } else if (event.target.closest("[data-note]")) {
+      editor.hidden = !editor.hidden;
+      if (!editor.hidden) editor.querySelector("textarea").focus();
+    } else if (event.target.closest("[data-note-cancel]")) {
+      editor.hidden = true;
+    } else if (event.target.closest("[data-note-save]")) {
+      await saveProgress(section, index, !!current.done, editor.querySelector("textarea").value.trim());
+    }
+  });
+
+  async function saveProgress(section, index, done, note) {
+    const key = `${section}.${index}`;
+    const before = state.analysis.progress[key];
+    state.analysis.progress[key] = { ...(before || {}), done, note };
+    rerenderChecklists();
+    try {
+      const data = await api(`/api/analyses/${ANALYSIS_ID}/progress`, { method: "PUT", json: { section, index, done, note } });
+      state.analysis.progress = data.progress || {};
+      rerenderChecklists();
+    } catch (error) {
+      if (before) state.analysis.progress[key] = before;
+      else delete state.analysis.progress[key];
+      rerenderChecklists();
+      showToast(error.message, "error");
+    }
+  }
+
+  /* Rokovi */
+
+  function renderDeadlines() {
+    const panel = document.getElementById("panel-rokovi");
+    const list = [...result().deadlines].sort((a, b) => (a.date_iso || "9999").localeCompare(b.date_iso || "9999"));
+    if (!list.length) {
+      panel.innerHTML = emptyState("calendar", "Nema rokova", "Claude nije pronašao rokove u dokumentaciji.");
+      return;
+    }
+    panel.innerHTML = `<section class="tk-card"><ul class="tk-timeline">${list.map((d) => {
+      const when = d.date_iso ? [formatDate(d.date_iso), d.time, relativeDays(d.date_iso)].filter(Boolean).join(" · ") : d.time;
+      return `<li>${d.date_iso ? dateTile(d.date_iso) : `<span class="tk-stat-icon">${ICONS.clock}</span>`}
+        <div style="min-width:0;flex:1"><div class="tk-row" style="gap:8px"><span class="tk-timeline-label">${escapeHtml(d.label)}</span>${d.kind === "submission" ? '<span class="tk-badge tk-badge-danger no-dot">Rok za ponude</span>' : d.kind === "appeal" ? '<span class="tk-badge tk-badge-info no-dot">Rok za žalbu</span>' : ""}</div>
+        ${when ? `<div class="tk-small tk-strong" style="color:var(--tk-brand);margin-top:2px">${escapeHtml(when)}</div>` : ""}
+        ${d.description ? `<div class="tk-timeline-desc" style="margin-top:4px">${escapeHtml(d.description)}</div>` : ""}${source(d.source)}</div></li>`;
+    }).join("")}</ul></section>`;
+  }
+
+  /* Stavke predmjera */
+
+  function renderItems(onlyBody = false) {
+    const panel = document.getElementById("panel-stavke");
+    const items = result().items;
+    if (!items.length) {
+      panel.innerHTML = emptyState("list", "Nema stavki predmjera", "Dokumentacija ne sadrži predmjer ili obrazac za cijenu.");
+      return;
+    }
+    const lots = [...new Set(items.map((i) => i.lot).filter(Boolean))];
+    const q = state.filters.itemQuery.trim().toLowerCase();
+    const filtered = items.filter((i) => (!state.filters.itemLot || i.lot === state.filters.itemLot)
+      && (!q || [i.item_code, i.description, i.category, i.note].join(" ").toLowerCase().includes(q)));
+
+    let lastCategory = null;
+    const rows = filtered.map((i) => {
+      const category = [lots.length > 1 && i.lot ? `Lot ${i.lot}` : "", i.category].filter(Boolean).join(" – ");
+      const head = category !== lastCategory ? `<tr class="tk-item-cat"><td colspan="5">${escapeHtml(category || "Bez kategorije")}</td></tr>` : "";
+      lastCategory = category;
+      const qty = Number(i.quantity);
+      return `${head}<tr><td class="tk-nowrap tk-muted">${escapeHtml(i.item_code)}</td><td>${escapeHtml(i.description)}</td><td class="tk-nowrap">${escapeHtml(i.unit)}</td><td class="tk-num tk-strong">${escapeHtml(Number.isFinite(qty) && i.quantity !== "" ? formatNumber(qty) : i.quantity)}</td><td class="tk-small tk-muted">${escapeHtml(i.note)}</td></tr>`;
+    }).join("");
+
+    const tbody = rows || '<tr><td colspan="5" class="tk-muted" style="text-align:center;padding:24px">Nijedna stavka ne odgovara pretrazi.</td></tr>';
+    if (onlyBody && panel.querySelector("tbody")) {
+      panel.querySelector("tbody").innerHTML = tbody;
+      panel.querySelector("[data-count]").textContent = `${filtered.length} od ${items.length}`;
+      const link = panel.querySelector("[data-calc-link]");
+      if (link) link.href = calculatorUrl(state.filters.itemLot);
+      return;
+    }
+    panel.innerHTML = `<section class="tk-card">
+      <div class="tk-items-toolbar">
+        <div class="tk-search">${ICONS.search}<input type="search" data-filter="itemQuery" placeholder="Pretraži stavke…" value="${escapeHtml(state.filters.itemQuery)}" aria-label="Pretraga stavki" /></div>
+        ${lots.length > 1 ? `<select data-filter="itemLot" aria-label="Lot"><option value="">Svi lotovi</option>${lots.map((l) => `<option value="${escapeHtml(l)}"${state.filters.itemLot === l ? " selected" : ""}>Lot ${escapeHtml(l)}</option>`).join("")}</select>` : ""}
+        <span class="tk-small tk-muted" data-count>${filtered.length} od ${items.length}</span>
+        <span class="tk-spacer"></span>
+        <a class="tk-btn tk-btn-primary tk-btn-sm" data-calc-link href="${calculatorUrl(state.filters.itemLot)}">${ICONS.calculator}<span>Prebaci u kalkulator</span></a>
+      </div>
+      <div class="tk-table-wrap"><table class="tk-table"><thead><tr><th style="width:80px">R. br.</th><th>Opis</th><th>J. mj.</th><th class="tk-num">Količina</th><th>Napomena</th></tr></thead><tbody>${tbody}</tbody></table></div>
+    </section>
+    <p class="tk-small tk-muted" style="margin-top:10px">Količine i opise provjerite u originalnom predmjeru prije predaje ponude. U kalkulatoru ih možete urediti prije uvoza.</p>`;
+  }
+
+  /* Rizici, pojašnjenja, napomene */
+
+  function renderRisks() {
+    const r = result();
+    const panel = document.getElementById("panel-rizici");
+    const risks = [...r.risks].sort((a, b) => (SEVERITY[a.severity]?.[2] ?? 3) - (SEVERITY[b.severity]?.[2] ?? 3));
+    const riskHtml = risks.length ? risks.map((x) => {
+      const [label, cls] = SEVERITY[x.severity] || ["Rizik", ""];
+      return `<article class="tk-risk is-${escapeHtml(x.severity)}"><div class="tk-risk-head"><span class="tk-risk-title">${escapeHtml(x.title)}</span><span class="tk-badge ${cls} no-dot">${label}</span></div>
+        ${x.description ? `<p>${escapeHtml(x.description)}</p>` : ""}
+        ${x.recommendation ? `<div class="tk-risk-rec"><b>Preporuka:</b> ${escapeHtml(x.recommendation)}</div>` : ""}<div class="tk-row" style="gap:4px 14px">${source(x.source)}${legal(x.legal_basis)}</div></article>`;
+    }).join("") : emptyState("shield", "Nema označenih rizika", "Claude nije pronašao posebne rizike u dokumentaciji.");
+
+    const clar = r.clarifications.length ? `<section class="tk-card tk-section"><div class="tk-card-head"><div><div class="tk-card-title">Pitanja za ugovorni organ</div><div class="tk-card-sub">Nejasnoće i kontradikcije za koje vrijedi tražiti pojašnjenje</div></div></div>
+      <ul class="tk-timeline">${r.clarifications.map((c, i) => `<li><span class="tk-stat-icon">${i + 1}</span><div><div class="tk-timeline-label">${escapeHtml(c.question)}</div>${c.reason ? `<div class="tk-timeline-desc">${escapeHtml(c.reason)}</div>` : ""}</div></li>`).join("")}</ul></section>` : "";
+
+    const notes = r.notes.length ? `<section class="tk-card tk-section"><div class="tk-card-head"><div class="tk-card-title">Napomene o dokumentaciji</div></div><ul class="tk-timeline">${r.notes.map((n) => `<li><span class="tk-stat-icon is-amber">${ICONS.info}</span><div class="tk-timeline-desc" style="color:var(--tk-text-2)">${escapeHtml(n)}</div></li>`).join("")}</ul></section>` : "";
+
+    panel.innerHTML = riskHtml + clar + notes + draftsSection();
+  }
+
+  /* Pitanja */
+
+  function questionHtml(q) {
+    const userMsg = `<div class="tk-chat-msg is-user"><div><div class="tk-chat-bubble">${escapeHtml(q.question)}</div><div class="tk-chat-meta" style="text-align:right">${escapeHtml([q.asked_by, timeAgo(q.created_at)].filter(Boolean).join(" · "))}</div></div></div>`;
+    let answer;
+    if (q.status === "completed") answer = `<div class="tk-chat-bubble">${renderMarkdown(q.answer)}</div>`;
+    else if (q.status === "failed") answer = `<div class="tk-chat-bubble" style="border-color:var(--tk-danger);color:var(--tk-danger)">${escapeHtml(q.error_message || "Odgovor nije uspio.")}</div>`;
+    else answer = '<div class="tk-chat-bubble"><span class="tk-row" style="gap:8px"><span class="tk-spinner"></span><span class="tk-muted">Claude čita dokumentaciju…</span></span></div>';
+    return `${userMsg}<div class="tk-chat-msg"><span class="tk-chat-avatar">${ICONS.claude}</span><div style="min-width:0">${answer}</div></div>`;
+  }
+
+  function renderQuestions() {
+    const panel = document.getElementById("panel-pitanja");
+    if (!panel) return;
+    const pending = state.questions.some((q) => q.status === "queued" || q.status === "processing");
+    const log = state.questions.length
+      ? state.questions.map(questionHtml).join("")
+      : `<div class="tk-empty" style="margin:auto"><span class="tk-empty-icon">${ICONS.chat}</span><strong>Pitajte Claude o ovom tenderu</strong><span>Odgovori se zasnivaju na uploadovanoj dokumentaciji, s navedenim izvorom.</span>
+          <div class="tk-chat-suggestions">${SUGGESTIONS.map((s) => `<button type="button" class="tk-chip" data-suggest="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("")}</div></div>`;
+
+    const existingInput = panel.querySelector("textarea");
+    const draft = existingInput ? existingInput.value : "";
+    const hadFocus = existingInput && document.activeElement === existingInput;
+
+    panel.innerHTML = `<section class="tk-card tk-chat">
+      <div class="tk-chat-log" id="chatLog">${log}</div>
+      <form class="tk-chat-input" id="chatForm">
+        <textarea rows="1" maxlength="2000" placeholder="Npr. Koje reference moramo dostaviti?" aria-label="Pitanje za Claude"${pending ? " disabled" : ""}>${escapeHtml(draft)}</textarea>
+        <button type="submit" class="tk-btn tk-btn-primary"${pending ? " disabled" : ""}>${pending ? '<span class="tk-spinner"></span>' : ICONS.send}<span>Pošalji</span></button>
+      </form>
+    </section>`;
+    const input = panel.querySelector("textarea");
+    if (hadFocus && !pending) input.focus();
+    scrollChat();
+  }
+
+  function scrollChat() {
+    const log = document.getElementById("chatLog");
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  els.content.addEventListener("submit", async (event) => {
+    if (event.target.id !== "chatForm") return;
+    event.preventDefault();
+    const input = event.target.querySelector("textarea");
+    const question = input.value.trim();
+    if (question.length < 3) {
+      showToast("Pitanje je prekratko.", "warn");
+      return;
+    }
+    await ask(question, input);
+  });
+
+  els.content.addEventListener("keydown", (event) => {
+    if (event.target.matches?.("#chatForm textarea") && event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      event.target.form.requestSubmit();
+    }
+  });
+
+  els.content.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-suggest]");
+    if (chip) ask(chip.dataset.suggest);
+  });
+
+  async function ask(question, input) {
+    try {
+      const data = await api(`/api/analyses/${ANALYSIS_ID}/questions`, { method: "POST", json: { question } });
+      if (input) input.value = "";
+      state.questions.push(data.question);
+      renderQuestions();
+      pollQuestions();
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  }
+
+  function pollQuestions() {
+    clearTimeout(state.questionTimer);
+    if (!state.questions.some((q) => q.status === "queued" || q.status === "processing")) return;
+    state.questionTimer = setTimeout(async () => {
+      try {
+        const data = await api(`/api/analyses/${ANALYSIS_ID}/questions`);
+        const changed = JSON.stringify(data.items) !== JSON.stringify(state.questions);
+        state.questions = data.items || [];
+        if (changed) renderQuestions();
+      } catch {
+        /* pokušaj ponovo */
+      }
+      pollQuestions();
+    }, 3000);
+  }
+
+  /* Izvori */
+
+  function documentsList() {
+    return state.documents.length ? state.documents.map((d) => {
+      const ext = (d.name.split(".").pop() || "").toLowerCase();
+      return `<div class="tk-doc-row"><span class="tk-file-icon is-${escapeHtml(ext)}">${escapeHtml(ext)}</span><div class="tk-list-main"><div class="tk-list-title">${escapeHtml(d.name)}</div><div class="tk-list-sub">${formatBytes(d.size)}</div></div>
+        <a class="tk-btn tk-btn-sm" href="/api/analyses/${ANALYSIS_ID}/documents/${d.id}">${ICONS.download}<span>Preuzmi</span></a></div>`;
+    }).join("") : '<div class="tk-card-body tk-muted">Nema dokumenata.</div>';
+  }
+
+  /* Obrasci za ponudu */
+
+  async function loadOffer() {
+    try {
+      state.offer = await api(`/api/analyses/${ANALYSIS_ID}/forms`);
+    } catch (error) {
+      state.offer = { error: error.message };
+    }
+    state.offerLoaded = true;
+    renderOffer();
+  }
+
+  function offerQuery() {
+    const panel = document.getElementById("panel-obrasci");
+    const discount = panel?.querySelector("#offerDiscount")?.value || "0";
+    const days = panel?.querySelector("#offerPaymentDays")?.value || "";
+    return `?discount=${encodeURIComponent(discount.replace(",", "."))}&payment_days=${encodeURIComponent(days)}`;
+  }
+
+  function renderOffer() {
+    const panel = document.getElementById("panel-obrasci");
+    if (!panel) return;
+    if (!state.offerLoaded) {
+      panel.innerHTML = '<div class="tk-card tk-card-body"><span class="tk-skeleton" style="width:40%"></span></div>';
+      loadOffer();
+      return;
+    }
+    const o = state.offer;
+    if (o.error) {
+      panel.innerHTML = errorBox(o.error);
+      return;
+    }
+    const calc = o.calculator;
+    const missing = o.missing_profile || [];
+    const forms = o.forms.map((f) => {
+      const disabled = f.key === "cijena" && !calc;
+      return `<div class="tk-doc-row"><span class="tk-file-icon is-docx">doc</span><div class="tk-list-main"><div class="tk-list-title">${escapeHtml(f.label)}</div>${disabled ? '<div class="tk-list-sub">Potrebna je kalkulacija s cijenama</div>' : ""}</div>
+        <a class="tk-btn tk-btn-sm${disabled ? " is-disabled" : ""}" data-form-link="${f.key}" href="/api/analyses/${ANALYSIS_ID}/forms/${f.key}"${disabled ? ' aria-disabled="true" tabindex="-1"' : ""}>${ICONS.download}<span>Preuzmi .docx</span></a></div>`;
+    }).join("");
+    panel.innerHTML = `<div class="tk-split">
+      <section class="tk-card">
+        <div class="tk-card-head"><div><div class="tk-card-title">Popunjeni obrasci (Word)</div><div class="tk-card-sub">Podaci firme i tendera su već upisani: provjerite, potpišite i ovjerite</div></div>
+          <a class="tk-btn tk-btn-primary tk-btn-sm" data-form-link="all" href="/api/analyses/${ANALYSIS_ID}/forms/all">${ICONS.download}<span>Svi obrasci (ZIP)</span></a></div>
+        ${forms}
+      </section>
+      <aside class="tk-stack" style="gap:20px">
+        ${missing.length ? `<div class="tk-alert tk-alert-warning">${ICONS.alert}<div><strong>Podaci firme nisu potpuni</strong>Nedostaje: ${missing.map((k) => escapeHtml(o.profile_labels?.[k] || k)).join(", ")}. <a href="/firma">Dopunite podatke firme</a>.</div></div>` : ""}
+        <section class="tk-card tk-card-body tk-stack" style="gap:12px">
+          <div class="tk-card-title">Cijene iz kalkulatora</div>
+          ${calc ? `<div class="tk-small">Povezana kalkulacija: <b>${escapeHtml(calc.tender_name || "tender")}</b></div>
+            <table class="tk-table"><tbody>${calc.lots.map((l) => `<tr><td>${l.lot ? `Lot ${escapeHtml(l.lot)}` : "Ukupno"}</td><td class="tk-num tk-strong">${Tk.formatMoney(l.net)}</td></tr>`).join("")}</tbody></table>
+            <div class="tk-form-row">
+              <div class="tk-field"><label class="tk-label" for="offerDiscount">Popust (%)</label><input id="offerDiscount" type="number" min="0" max="100" step="0.01" value="0" /></div>
+              <div class="tk-field"><label class="tk-label" for="offerPaymentDays">Rok plaćanja (dana)</label><input id="offerPaymentDays" type="number" min="0" max="365" value="${o.default_payment_days || ""}" /></div>
+            </div>
+            <p class="tk-small tk-muted">Popust se upisuje u obrazac za ponudu i obrazac za cijenu. Iznosi se računaju kao u kalkulatoru, uključujući popuste po kategorijama.</p>`
+            : `<p class="tk-small tk-muted">Kalkulacija za ovaj tender još ne postoji. Prebacite stavke u kalkulator i unesite cijene: obrazac za ponudu i obrazac za cijenu tada dobijaju iznose po lotovima i iznos slovima.</p>
+            ${(result()?.items || []).length ? `<a class="tk-btn tk-btn-primary" href="${calculatorUrl()}">${ICONS.calculator}<span>Prebaci u kalkulator</span></a>` : ""}`}
+        </section>
+        <section class="tk-card tk-card-body tk-stack" style="gap:8px">
+          <div class="tk-card-title">Prije predaje</div>
+          <p class="tk-small">Obrasci prate modele iz Uputstva Agencije za javne nabavke. Ako tenderska dokumentacija ima svoj obrazac s drugačijim tekstom, koristite obrazac iz TD.</p>
+          <p class="tk-small">Izjave iz čl. 45 i čl. 52 ovjeravaju se kod notara ili nadležnog organa uprave i ne smiju biti starije od datuma objave obavještenja o nabavci.</p>
+        </section>
+      </aside>
+    </div>`;
+  }
+
+  els.content.addEventListener("click", (event) => {
+    const link = event.target.closest("[data-form-link]");
+    if (!link) return;
+    if (link.getAttribute("aria-disabled") === "true") {
+      event.preventDefault();
+      return;
+    }
+    link.href = `${link.href.split("?")[0]}${offerQuery()}`;
+  });
+
+  /* Procjena učešća (Claude) */
+
+  const VERDICTS = {
+    go: ["Preporuka: učestvovati", "tk-badge-success"],
+    conditional: ["Uslovno: potrebne radnje", "tk-badge-warning"],
+    no_go: ["Preporuka: ne učestvovati", "tk-badge-danger"],
+  };
+  const CHECK = {
+    met: ["Ispunjeno", "tk-badge-success"],
+    likely_met: ["Vjerovatno", "tk-badge-info"],
+    not_met: ["Nije ispunjeno", "tk-badge-danger"],
+    unknown: ["Nepoznato", ""],
+  };
+
+  function assessmentCard() {
+    const a = state.analysis;
+    const status = a.assessment_status;
+    const busy = status === "queued" || status === "processing";
+    const x = a.assessment;
+    let body;
+    if (busy) {
+      body = '<div class="tk-row" style="gap:10px"><span class="tk-spinner"></span><span class="tk-small">Claude upoređuje uslove s podacima firme…</span></div>';
+    } else if (x) {
+      const [label, cls] = VERDICTS[x.verdict] || VERDICTS.conditional;
+      const list = (title, items) => items.length ? `<div class="tk-small tk-strong" style="margin-top:6px">${title}</div><ul style="margin:4px 0 0;padding-left:18px" class="tk-small">${items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>` : "";
+      body = `<div class="tk-row" style="justify-content:space-between"><span class="tk-badge ${cls} no-dot">${label}</span><span class="tk-strong">${x.score}/100</span></div>
+        <div class="tk-progress"><span style="width:${x.score}%"></span></div>
+        <p class="tk-small" style="color:var(--tk-text-2)">${escapeHtml(x.summary)}</p>
+        ${list("Sljedeći koraci", x.next_steps)}
+        ${x.requirement_checks.length || x.missing_documents.length || x.concerns.length ? `<details><summary class="tk-small tk-strong" style="cursor:pointer;color:var(--tk-brand)">Detalji po uslovima</summary>
+          <div class="tk-stack" style="gap:8px;margin-top:8px">${x.requirement_checks.map((c) => {
+            const [l, k] = CHECK[c.status] || CHECK.unknown;
+            return `<div class="tk-small"><div class="tk-row" style="gap:6px"><span class="tk-badge ${k} no-dot">${l}</span><b>${escapeHtml(c.requirement)}</b></div>${c.reason ? `<div class="tk-muted" style="margin-top:2px">${escapeHtml(c.reason)}</div>` : ""}${c.action ? `<div style="margin-top:2px">→ ${escapeHtml(c.action)}</div>` : ""}</div>`;
+          }).join("")}${list("Nedostaju dokumenti", x.missing_documents)}${list("Zabrinutosti", x.concerns)}${list("Prednosti", x.strengths)}</div></details>` : ""}
+        <div class="tk-row"><span class="tk-small tk-muted">${a.assessed_at ? `Procijenjeno ${escapeHtml(timeAgo(a.assessed_at))}` : ""}</span><span class="tk-spacer"></span><button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-assess>${ICONS.refresh}<span>Ponovi</span></button></div>`;
+    } else {
+      body = `${status === "failed" ? `<div class="tk-alert tk-alert-danger" style="padding:10px 12px">${ICONS.alert}<div class="tk-small">${escapeHtml(a.assessment_error || "Procjena nije uspjela.")}</div></div>` : ""}
+        <p class="tk-small tk-muted">Claude upoređuje uslove tendera s podacima firme, referencama i dokumentima iz arhive i preporučuje da li učestvovati. Za tačniju procjenu prvo dopunite <a href="/firma#reference">reference</a> i <a href="/firma#dokumenti">dokumente</a>.</p>
+        <button type="button" class="tk-btn tk-btn-primary tk-btn-block" data-assess>${ICONS.sparkle}<span>Procijeni učešće</span></button>`;
+    }
+    return `<section class="tk-card tk-card-body tk-stack" style="gap:10px"><div class="tk-card-title">Procjena učešća</div>${body}</section>`;
+  }
+
+  function pipelineCard() {
+    const a = state.analysis;
+    const options = Object.entries(state.pipelineLabels).map(([k, v]) => `<option value="${k}"${a.pipeline_status === k ? " selected" : ""}>${escapeHtml(v)}</option>`).join("");
+    return `<form class="tk-card tk-card-body tk-stack" style="gap:10px" id="pipelineForm">
+      <div class="tk-card-title">Status tendera</div>
+      <div class="tk-form-row">
+        <div class="tk-field"><label class="tk-label" for="pipelineStatus">Status</label><select id="pipelineStatus" name="pipeline_status">${options}</select></div>
+        <div class="tk-field"><label class="tk-label" for="offerValue">Vrijednost ponude (KM, bez PDV-a)</label><input id="offerValue" name="offer_value" type="number" min="0" step="0.01" value="${a.offer_value ?? ""}" /></div>
+      </div>
+      <div class="tk-field"><label class="tk-label" for="pipelineNote">Napomena</label><textarea id="pipelineNote" name="pipeline_note" rows="2" maxlength="2000" placeholder="Npr. predato 14.12. lično na protokol">${escapeHtml(a.pipeline_note || "")}</textarea></div>
+      <button type="submit" class="tk-btn tk-btn-sm" style="align-self:flex-end">Sačuvaj status</button>
+    </form>`;
+  }
+
+  els.content.addEventListener("submit", async (event) => {
+    if (event.target.id !== "pipelineForm") return;
+    event.preventDefault();
+    const f = event.target.elements;
+    try {
+      const data = await api(`/api/analyses/${ANALYSIS_ID}/pipeline`, { method: "PUT", json: {
+        pipeline_status: f.pipeline_status.value,
+        offer_value: f.offer_value.value === "" ? null : f.offer_value.value,
+        pipeline_note: f.pipeline_note.value,
+      } });
+      Object.assign(state.analysis, { pipeline_status: data.analysis.pipeline_status, offer_value: data.analysis.offer_value, pipeline_note: f.pipeline_note.value });
+      showToast("Status tendera je sačuvan.", "success");
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  });
+
+  /* Dopisi ugovornom organu (Claude nacrti) */
+
+  function draftsSection() {
+    const busy = state.drafts.some((d) => d.status === "queued" || d.status === "processing");
+    const items = state.drafts.slice().reverse().map((d) => {
+      let body;
+      if (d.status === "completed") {
+        body = `<textarea class="tk-mono" rows="14" data-draft-text="${d.id}" style="font-family:var(--tk-font);font-size:14px">${escapeHtml(d.content)}</textarea>
+          <div class="tk-row"><button type="button" class="tk-btn tk-btn-sm" data-draft-save="${d.id}">Sačuvaj izmjene</button><button type="button" class="tk-btn tk-btn-sm" data-draft-copy="${d.id}">Kopiraj</button><a class="tk-btn tk-btn-sm" href="/api/analyses/${ANALYSIS_ID}/drafts/${d.id}/docx">${ICONS.download}<span>Word</span></a><span class="tk-spacer"></span><button type="button" class="tk-icon-btn" data-draft-delete="${d.id}" aria-label="Obriši">${ICONS.trash}</button></div>`;
+      } else if (d.status === "failed") {
+        body = `<div class="tk-alert tk-alert-danger">${ICONS.alert}<div>${escapeHtml(d.error_message || "Nacrt nije uspio.")}</div></div><div class="tk-row"><span class="tk-spacer"></span><button type="button" class="tk-icon-btn" data-draft-delete="${d.id}" aria-label="Obriši">${ICONS.trash}</button></div>`;
+      } else {
+        body = '<div class="tk-row" style="gap:10px"><span class="tk-spinner"></span><span class="tk-small">Claude piše nacrt na osnovu dokumentacije…</span></div>';
+      }
+      return `<div class="tk-card tk-card-body tk-stack" style="gap:10px;margin-top:12px"><div class="tk-row"><span class="tk-strong">${escapeHtml(d.kind_label)}</span><span class="tk-small tk-muted">${escapeHtml([d.created_by, timeAgo(d.created_at)].filter(Boolean).join(" · "))}</span></div>${d.instructions ? `<div class="tk-small tk-muted">Upute: ${escapeHtml(d.instructions)}</div>` : ""}${body}</div>`;
+    }).join("");
+    return `<section class="tk-card tk-section tk-no-print"><div class="tk-card-head"><div><div class="tk-card-title">Dopisi ugovornom organu</div><div class="tk-card-sub">Claude piše nacrt na osnovu dokumentacije, analize i ZJN-a. Pregledajte ga i prilagodite prije slanja.</div></div></div>
+      <div class="tk-card-body tk-stack" style="gap:10px">
+        <div class="tk-field"><label class="tk-label" for="draftInstructions">Dodatne upute (nije obavezno)</label><textarea id="draftInstructions" rows="2" maxlength="3000" placeholder="Npr. pitaj i za rok isporuke za lot 2; žalba samo na visinu garancije"></textarea></div>
+        <div class="tk-row"><button type="button" class="tk-btn" data-draft-new="clarification"${busy ? " disabled" : ""}>${ICONS.chat}<span>Zahtjev za pojašnjenje</span></button><button type="button" class="tk-btn" data-draft-new="appeal"${busy ? " disabled" : ""}>${ICONS.shield}<span>Nacrt žalbe na TD</span></button></div>
+        <p class="tk-small tk-muted">Pojašnjenje se traži najkasnije deset dana prije roka za ponude (čl. 56 ZJN). Žalba na TD izjavljuje se u roku od deset dana od objave, uz dokaz o uplati naknade (čl. 101, 105 i 108 ZJN).</p>
+      </div>
+      ${items ? `<div style="padding:0 16px 16px">${items}</div>` : ""}</section>`;
+  }
+
+  els.content.addEventListener("click", async (event) => {
+    const t = event.target;
+    if (t.closest("[data-assess]")) {
+      try {
+        await api(`/api/analyses/${ANALYSIS_ID}/assessment`, { method: "POST" });
+        state.analysis.assessment_status = "queued";
+        renderOverview();
+        pollExtras();
+      } catch (error) {
+        showToast(error.message, "error");
+      }
+      return;
+    }
+    const create = t.closest("[data-draft-new]");
+    if (create) {
+      const instructions = document.getElementById("draftInstructions")?.value || "";
+      try {
+        const data = await api(`/api/analyses/${ANALYSIS_ID}/drafts`, { method: "POST", json: { kind: create.dataset.draftNew, instructions } });
+        state.drafts.push(data.draft);
+        renderRisks();
+        pollExtras();
+      } catch (error) {
+        showToast(error.message, "error");
+      }
+      return;
+    }
+    const save = t.closest("[data-draft-save]");
+    if (save) {
+      const id = Number(save.dataset.draftSave);
+      const content = document.querySelector(`[data-draft-text="${id}"]`).value;
+      try {
+        const data = await api(`/api/analyses/${ANALYSIS_ID}/drafts/${id}`, { method: "PUT", json: { content } });
+        state.drafts = state.drafts.map((d) => (d.id === id ? data.draft : d));
+        showToast("Izmjene su sačuvane.", "success");
+      } catch (error) {
+        showToast(error.message, "error");
+      }
+      return;
+    }
+    const copy = t.closest("[data-draft-copy]");
+    if (copy) {
+      const text = document.querySelector(`[data-draft-text="${copy.dataset.draftCopy}"]`).value;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("Tekst je kopiran.", "success");
+      } catch {
+        showToast("Kopiranje nije dozvoljeno u ovom pregledniku.", "warn");
+      }
+      return;
+    }
+    const del = t.closest("[data-draft-delete]");
+    if (del) {
+      if (!(await confirmDialog({ title: "Obrisati nacrt?", message: "Nacrt dopisa bit će obrisan.", confirmLabel: "Obriši", danger: true }))) return;
+      try {
+        await api(`/api/analyses/${ANALYSIS_ID}/drafts/${del.dataset.draftDelete}`, { method: "DELETE" });
+        state.drafts = state.drafts.filter((d) => d.id !== Number(del.dataset.draftDelete));
+        renderRisks();
+      } catch (error) {
+        showToast(error.message, "error");
+      }
+    }
+  });
+
+  /** Osvježava procjenu i nacrte dok su u obradi. */
+  function pollExtras() {
+    clearTimeout(state.extrasTimer);
+    const busy = ["queued", "processing"].includes(state.analysis?.assessment_status)
+      || state.drafts.some((d) => d.status === "queued" || d.status === "processing");
+    if (!busy) return;
+    state.extrasTimer = setTimeout(async () => {
+      try {
+        const data = await api(`/api/analyses/${ANALYSIS_ID}`);
+        const before = JSON.stringify([state.analysis.assessment_status, state.drafts.map((d) => d.status)]);
+        ["assessment", "assessment_status", "assessment_error", "assessed_at", "verdict"].forEach((k) => { state.analysis[k] = data.analysis[k]; });
+        state.drafts = data.drafts || [];
+        if (JSON.stringify([state.analysis.assessment_status, state.drafts.map((d) => d.status)]) !== before) {
+          renderOverview();
+          renderRisks();
+        }
+      } catch {
+        /* pokušaj ponovo */
+      }
+      pollExtras();
+    }, 3000);
+  }
+
+  function renderSources() {
+    const a = state.analysis;
+    const duration = a.started_at && a.completed_at ? Math.max(1, Math.round((new Date(a.completed_at) - new Date(a.started_at)) / 1000)) : null;
+    document.getElementById("panel-izvori").innerHTML = `<div class="tk-split">
+      <section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Uploadovana dokumentacija</div></div>${documentsList()}</section>
+      <section class="tk-card tk-card-body tk-stack" style="gap:10px">
+        <div class="tk-card-title">O analizi</div>
+        <div class="tk-small"><span class="tk-muted">Model:</span> <b>${escapeHtml(a.model || "—")}</b></div>
+        <div class="tk-small"><span class="tk-muted">Završeno:</span> <b>${escapeHtml(formatDate(a.completed_at, true))}</b>${duration ? ` <span class="tk-muted">(${Math.floor(duration / 60)} min ${duration % 60} s)</span>` : ""}</div>
+        <div class="tk-small"><span class="tk-muted">Potrošeni tokeni:</span> <b>${formatNumber(a.input_tokens)}</b> ulaz · <b>${formatNumber(a.output_tokens)}</b> izlaz</div>
+        <p class="tk-small tk-muted" style="margin-top:6px">Claude može pogriješiti. Ključne uslove, iznose i rokove uvijek provjerite u originalnoj dokumentaciji, na mjestu navedenom kao izvor.</p>
+      </section>
+    </div>`;
+  }
+
+  /* ---------- Učitavanje ---------- */
+
+  function render() {
+    const a = state.analysis;
+    renderHeader();
+    els.notice.innerHTML = aiNotice(state.ai, a.queue_stalled);
+
+    if (a.status === "completed") {
+      if (state.renderedStatus !== "completed") {
+        const fromHash = window.location.hash.slice(1);
+        state.activeTab = TABS.some((t) => t.key === fromHash) ? fromHash : "pregled";
+        renderCompleted();
+      }
+    } else if (a.status === "failed") {
+      renderFailed();
+    } else {
+      renderProcessing();
+    }
+    state.renderedStatus = a.status;
+  }
+
+  async function load() {
+    clearTimeout(state.pollTimer);
+    try {
+      const data = await api(`/api/analyses/${ANALYSIS_ID}`);
+      state.analysis = data.analysis;
+      state.analysis.progress = data.analysis.progress || {};
+      state.documents = data.documents || [];
+      state.questions = data.questions || [];
+      state.archive = data.archive || {};
+      state.drafts = data.drafts || [];
+      state.pipelineLabels = data.pipeline_labels || {};
+      state.ai = data.ai;
+      render();
+      if (state.analysis.status === "queued" || state.analysis.status === "processing") {
+        state.pollTimer = setTimeout(load, 4000);
+      } else {
+        pollQuestions();
+        pollExtras();
+      }
+    } catch (error) {
+      els.title.textContent = "Analiza";
+      els.crumb.textContent = "Greška";
+      els.content.innerHTML = errorBox(error.status === 404 ? "Analiza ne postoji ili nemate pristup." : error.message);
+      if (error.status !== 404 && error.status !== 401) state.pollTimer = setTimeout(load, 8000);
+    }
+  }
+
+  // Brojač proteklog vremena tokom obrade
+  setInterval(() => {
+    const el = document.getElementById("elapsed");
+    if (!el || !state.analysis?.started_at) return;
+    const s = Math.max(0, Math.round((Date.now() - new Date(state.analysis.started_at).getTime()) / 1000));
+    el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }, 1000);
+
+  load();
+})();

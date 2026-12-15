@@ -24,37 +24,38 @@ if (loginForm) {
     const username = String(formData.get("username") || "").trim();
     const password = String(formData.get("password") || "");
 
-    if (loginError) {
-      loginError.hidden = true;
-      loginError.textContent = "Pogresno korisnicko ime ili lozinka.";
+    if (loginError) loginError.hidden = true;
+    if (!username || !password) {
+      showLoginError("Unesite korisničko ime i lozinku.");
+      return;
     }
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = "Prijava...";
+      submitBtn.textContent = "Prijava…";
     }
 
     try {
       const response = await fetch("/api/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ username, password }),
       });
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
         if (err.error === "account_inactive") {
-          showLoginError("Ovaj korisnicki nalog je deaktiviran.");
-        } else if (err.error === "too_many_attempts") {
-          showLoginError("Previse pokusaja prijave. Pokusajte ponovo za minutu.");
+          showLoginError("Ovaj korisnički nalog je deaktiviran.");
+        } else if (response.status === 429) {
+          showLoginError("Previše pokušaja prijave. Pokušajte ponovo za minutu.");
         } else {
-          showLoginError("Pogresno korisnicko ime ili lozinka.");
+          showLoginError("Pogrešno korisničko ime ili lozinka.");
         }
         return;
       }
 
-      window.location.href = "/index.html";
+      window.location.href = "/dashboard";
     } catch {
-      showLoginError("Greska veze. Pokusajte ponovo.");
+      showLoginError("Greška veze. Pokušajte ponovo.");
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;

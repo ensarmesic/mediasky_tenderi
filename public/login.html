@@ -3,50 +3,62 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <meta http-equiv="Pragma" content="no-cache" />
-  <meta http-equiv="Expires" content="0" />
+  <title>Prijava | MediaSky Tenderi</title>
+  <link rel="icon" href="/favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
-  <title>Prijava | Tenderski Kalkulator</title>
-  <link rel="stylesheet" href="styles.css?v=20261120-09" />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
 </head>
-<body class="login-page">
-  <main class="login-shell">
-    <section class="login-brand">
-      <span class="login-badge">Siguran poslovni alat</span>
-      <img id="loginLogo" class="login-logo" src="assets/logo.png" alt="Logo kompanije" />
-      <h1>Tenderski Kalkulator</h1>
-      <p>Brže pripremite tačnu ponudu, organizujte materijale i zadržite jasan pregled svih izračuna.</p>
-      <div class="login-feature-grid">
-        <article class="login-feature-card">
-          <strong>Kontrola tendera</strong>
-          <small>Brzo kreiranje i čuvanje više ponuda.</small>
-        </article>
-        <article class="login-feature-card">
-          <strong>Materijali po stavkama</strong>
-          <small>Pregledan unos cijena, marži i PDV-a.</small>
-        </article>
+<body class="tk-app">
+  <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
+  <main class="tk-login">
+    <section class="tk-login-hero">
+      <img id="loginLogo" class="tk-login-logo" src="/assets/logo-dark.png" alt="Logo kompanije" />
+      <div>
+        <h1>Tenderi bez propuštenih uslova.</h1>
+        <p class="tk-lead">Ubacite tendersku dokumentaciju, a Claude izdvaja sve uslove, dokumente, rokove i stavke potrebne za ispravnu ponudu. Ostatak završite u kalkulatoru.</p>
+      </div>
+      <div class="tk-login-features">
+        <div class="tk-login-feature">
+          <span class="tk-login-feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></span>
+          <div><strong>AI analiza dokumentacije</strong><span>Uslovi kvalifikacije, garancije, kriteriji i rizici s izvorom za svaki podatak.</span></div>
+        </div>
+        <div class="tk-login-feature">
+          <span class="tk-login-feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span>
+          <div><strong>Checklista za ponudu</strong><span>Označavajte prikupljene dokaze i bilješke, za cijeli tim na jednom mjestu.</span></div>
+        </div>
+        <div class="tk-login-feature">
+          <span class="tk-login-feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 6.5h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01"/></svg></span>
+          <div><strong>Predmjer direktno u kalkulator</strong><span>Stavke iz dokumentacije prebacite jednim klikom i odmah računajte cijene.</span></div>
+        </div>
       </div>
     </section>
 
-    <section class="login-card">
-      <h2>Prijava</h2>
-      <p class="login-subtitle">Unesite korisničko ime i lozinku za nastavak.</p>
-      <form id="loginForm" class="login-form" autocomplete="on">
-        <label for="username">Korisničko ime</label>
-        <input id="username" name="username" type="text" required autofocus />
-
-        <label for="password">Lozinka</label>
-        <input id="password" name="password" type="password" required />
-
-        <button id="loginSubmitBtn" type="submit">Prijavi se</button>
-        <p id="loginError" class="login-error" hidden>Pogresno korisnicko ime ili lozinka.</p>
-      </form>
+    <section class="tk-login-panel">
+      <div class="tk-login-card">
+        <div>
+          <span class="tk-eyebrow">MediaSky Tenderi</span>
+          <h2>Prijava</h2>
+          <p class="tk-muted" style="margin-top:6px">Unesite korisničko ime i lozinku za nastavak.</p>
+        </div>
+        <form id="loginForm" autocomplete="on" novalidate>
+          <div class="tk-field">
+            <label class="tk-label" for="username">Korisničko ime</label>
+            <input id="username" name="username" type="text" autocomplete="username" required autofocus />
+          </div>
+          <div class="tk-field">
+            <label class="tk-label" for="password">Lozinka</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required />
+          </div>
+          <p id="loginError" class="tk-login-error" role="alert" hidden>Pogrešno korisničko ime ili lozinka.</p>
+          <button id="loginSubmitBtn" class="tk-btn tk-btn-primary tk-btn-lg tk-btn-block" type="submit">Prijavi se</button>
+        </form>
+        <p class="tk-login-foot">Pristup imaju samo korisnici koje je dodao administrator.</p>
+      </div>
     </section>
   </main>
 
-  <script src="login.js?v=20260220-01"></script>
+  <script src="/login.js?v=20261215-3"></script>
 </body>
 </html>

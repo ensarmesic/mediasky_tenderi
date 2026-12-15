@@ -1,0 +1,247 @@
+<?php
+
+namespace Tests\Feature;
+
+use Anthropic\Client;
+use App\Models\TenderAnalysis;
+use App\Models\TenderQuestion;
+use App\Models\User;
+use App\Services\TenderAi\ClaudeTenderAiClient;
+use App\Services\TenderAi\TenderAiException;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/**
+ * Pokreće pravi Claude klijent (SDK) nad simuliranim HTTP odgovorima:
+ * provjerava oblik zahtjeva prema Anthropic API-ju i čitanje streaming odgovora.
+ */
+class ClaudeTenderAiClientTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private array $history = [];
+
+    private function client(array $responses, string $model = 'claude-opus-5-5'): ClaudeTenderAiClient
+    {
+        $stack = HandlerStack::create(new MockHandler($responses));
+        $stack->push(Middleware::history($this->history));
+        $guzzle = new GuzzleClient(['handler' => $stack]);
+        $sdk = new Client(apiKey: 'test-key', requestOptions: [
+            'transporter' => $guzzle,
+            'streamingTransporter' => $guzzle,
+            'maxRetries' => 0,
+        ]);
+
+        return new ClaudeTenderAiClient([
+            'key' => 'test-key',
+            'model' => $model,
+            'analysis_effort' => 'high',
+            'question_effort' => 'medium',
+            'analysis_max_tokens' => 64000,
+            'question_max_tokens' => 16000,
+            'file_ttl' => 7776000,
+        ], $sdk);
+    }
+
+    private function fileResponse(string $id): Response
+    {
+        return new Response(200, ['Content-Type' => 'application/json'], json_encode([
+            'type' => 'file', 'id' => $id, 'created_at' => '2026-12-14T10:00:00Z', 'filename' => 'x',
+            'mime_type' => 'application/pdf', 'size_bytes' => 10, 'downloadable' => false,
+            'expires_at' => '2027-03-14T10:00:00Z',
+        ]));
+    }
+
+    private function sse(array $textChunks, string $stopReason = 'end_turn'): Response
+    {
+        $events = [
+            ['message_start', ['type' => 'message_start', 'message' => [
+                'id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5',
+                'content' => [], 'stop_reason' => null, 'stop_sequence' => null,
+                'usage' => ['input_tokens' => 120, 'output_tokens' => 1, 'cache_read_input_tokens' => 30, 'cache_creation_input_tokens' => 0],
+            ]]],
+            ['content_block_start', ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']]],
+        ];
+        foreach ($textChunks as $chunk) {
+            $events[] = ['content_block_delta', ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => $chunk]]];
+        }
+        $events[] = ['content_block_stop', ['type' => 'content_block_stop', 'index' => 0]];
+        $events[] = ['message_delta', ['type' => 'message_delta', 'delta' => ['stop_reason' => $stopReason, 'stop_sequence' => null], 'usage' => ['output_tokens' => 77]]];
+        $events[] = ['message_stop', ['type' => 'message_stop']];
+
+        $body = '';
+        foreach ($events as [$name, $data]) {
+            $body .= "event: {$name}\ndata: ".json_encode($data)."\n\n";
+        }
+
+        return new Response(200, ['Content-Type' => 'text/event-stream'], $body);
+    }
+
+    private function analysisWithDocuments(): TenderAnalysis
+    {
+        Storage::fake('local');
+        $user = User::create(['name' => 'T', 'username' => 'tester', 'email' => 't@test.local', 'password' => 'secret1', 'is_admin' => false, 'is_active' => true]);
+        $analysis = TenderAnalysis::create(['user_id' => $user->id, 'title' => 'Test', 'status' => 'processing']);
+        Storage::disk('local')->put('tenders/'.$analysis->id.'/1.pdf', '%PDF-1.4 test');
+        Storage::disk('local')->put('tenders/'.$analysis->id.'/2.docx', 'PK');
+        Storage::disk('local')->put('tenders/'.$analysis->id.'/2.docx.txt', 'Tehnička specifikacija');
+        $analysis->documents()->create(['original_name' => 'TD.pdf', 'path' => 'tenders/'.$analysis->id.'/1.pdf', 'kind' => 'pdf', 'mime_type' => 'application/pdf', 'size' => 13]);
+        $analysis->documents()->create(['original_name' => 'Spec.docx', 'path' => 'tenders/'.$analysis->id.'/2.docx', 'kind' => 'text', 'mime_type' => 'application/zip', 'size' => 2]);
+
+        return $analysis;
+    }
+
+    public function test_analysis_uploads_files_and_sends_structured_request(): void
+    {
+        $analysis = $this->analysisWithDocuments();
+        $json = json_encode(['overview' => ['title' => 'Nabavka goriva'], 'items' => [['description' => 'Dizel', 'quantity' => '100']]]);
+        $client = $this->client([
+            $this->fileResponse('file_pdf'),
+            $this->fileResponse('file_txt'),
+            $this->sse([substr($json, 0, 20), substr($json, 20)]),
+        ]);
+
+        $result = $client->analyze($analysis);
+
+        $this->assertSame('Nabavka goriva', $result->content['overview']['title']);
+        $this->assertSame('Dizel', $result->content['items'][0]['description']);
+        $this->assertSame([], $result->content['requirements']);
+        $this->assertSame(150, $result->inputTokens);
+        $this->assertSame(77, $result->outputTokens);
+
+        $this->assertCount(3, $this->history);
+        $this->assertStringEndsWith('/v1/files', (string) $this->history[0]['request']->getUri());
+
+        $request = $this->history[2]['request'];
+        $this->assertStringEndsWith('/v1/messages', $request->getUri()->getPath());
+        $this->assertStringContainsString('server-side-fallback-2026-07-01', $request->getHeaderLine('anthropic-beta'));
+        $body = json_decode((string) $request->getBody(), true);
+        $this->assertSame('claude-opus-5-5', $body['model']);
+        $this->assertTrue($body['stream']);
+        $this->assertSame('default', $body['fallbacks']);
+        $this->assertSame(['type' => 'adaptive'], $body['thinking']);
+        $this->assertSame('high', $body['output_config']['effort']);
+        $this->assertSame('json_schema', $body['output_config']['format']['type']);
+        $this->assertFalse($body['output_config']['format']['schema']['additionalProperties']);
+        $content = $body['messages'][0]['content'];
+        $this->assertSame(['type' => 'file', 'file_id' => 'file_pdf'], $content[0]['source']);
+        $this->assertSame('Dokument 2: Spec.docx', $content[1]['title']);
+        $this->assertSame('text', $content[2]['type']);
+
+        $this->assertSame('file_pdf', $analysis->documents()->first()->anthropic_file_id);
+    }
+
+    public function test_question_reuses_uploaded_files_and_caches_documents(): void
+    {
+        $analysis = $this->analysisWithDocuments();
+        $analysis->documents()->update(['anthropic_file_id' => 'file_existing', 'anthropic_expires_at' => now()->addDays(30)]);
+        $user = $analysis->user;
+        $previous = TenderQuestion::create(['analysis_id' => $analysis->id, 'user_id' => $user->id, 'question' => 'Rok?', 'answer' => '15.01.2027.', 'status' => 'completed']);
+        $question = TenderQuestion::create(['analysis_id' => $analysis->id, 'user_id' => $user->id, 'question' => 'Garancija?', 'status' => 'processing']);
+
+        $client = $this->client([$this->sse(['Garancija iznosi ', '**2%**.'])]);
+        $result = $client->answer($analysis, $question, [$previous]);
+
+        $this->assertSame('Garancija iznosi **2%**.', $result->content);
+        $this->assertCount(1, $this->history);
+        $body = json_decode((string) $this->history[0]['request']->getBody(), true);
+        $this->assertSame(['user', 'assistant', 'user'], array_column($body['messages'], 'role'));
+        $this->assertSame(['type' => 'ephemeral'], $body['messages'][0]['content'][1]['cache_control']);
+        $this->assertSame('Pitanje: Garancija?', $body['messages'][2]['content'][0]['text']);
+        $this->assertArrayNotHasKey('format', $body['output_config']);
+    }
+
+    public function test_assessment_sends_analysis_and_company_without_documents(): void
+    {
+        $analysis = $this->analysisWithDocuments();
+        $analysis->update(['result' => ['overview' => ['title' => 'Kanal'], 'items' => [['lot' => '1', 'category' => 'Radovi', 'description' => 'Iskop', 'quantity' => '8.396.66']]]]);
+        $json = json_encode(['verdict' => 'go', 'score' => 82, 'summary' => 'OK', 'requirement_checks' => [], 'missing_documents' => [], 'strengths' => [], 'concerns' => [], 'next_steps' => []]);
+        \App\Models\CompanyProfile::create(['data' => ['name' => 'Firma', 'director_id_card' => '12345ABC']]);
+
+        $result = $this->client([$this->sse([$json])])->assess($analysis, \App\Services\Offers\CompanyContext::build());
+
+        $this->assertSame('go', $result->content['verdict']);
+        $this->assertSame(82, $result->content['score']);
+        $this->assertCount(1, $this->history);
+        $body = json_decode((string) $this->history[0]['request']->getBody(), true);
+        $this->assertSame('integer', $body['output_config']['format']['schema']['properties']['score']['type']);
+        $text = $body['messages'][0]['content'][0]['text'];
+        $this->assertCount(1, $body['messages'][0]['content']);
+        $this->assertStringContainsString('<analiza>', $text);
+        $this->assertStringContainsString('"items_summary"', $text);
+        $this->assertStringNotContainsString('Iskop', $text);
+        $this->assertStringNotContainsString('12345ABC', $text);
+        $this->assertStringContainsString('Današnji datum je '.now()->toDateString(), $text);
+    }
+
+    public function test_credential_source_detects_missing_key(): void
+    {
+        $this->assertSame('api_key', ClaudeTenderAiClient::credentialSource('sk-ant-test'));
+        $envKey = getenv('ANTHROPIC_API_KEY');
+        $envToken = getenv('ANTHROPIC_AUTH_TOKEN');
+        if (($envKey === false || $envKey === '') && ($envToken === false || $envToken === '')) {
+            $this->assertContains(ClaudeTenderAiClient::credentialSource(''), ['missing', 'profile']);
+            $this->assertContains(ClaudeTenderAiClient::credentialSource(null), ['missing', 'profile']);
+        }
+    }
+
+    public function test_missing_credentials_fail_before_any_request(): void
+    {
+        $envKey = getenv('ANTHROPIC_API_KEY');
+        if (ClaudeTenderAiClient::credentialSource('') !== 'missing' || ($envKey !== false && $envKey !== '')) {
+            $this->markTestSkipped('Na ovoj mašini postoje Anthropic kredencijali.');
+        }
+        $analysis = $this->analysisWithDocuments();
+        try {
+            (new ClaudeTenderAiClient(['key' => '']))->analyze($analysis);
+            $this->fail('Očekivana greška not_configured');
+        } catch (TenderAiException $e) {
+            $this->assertSame('not_configured', $e->errorCode);
+        }
+        $this->assertNull($analysis->documents()->first()->anthropic_file_id);
+    }
+
+    public function test_models_without_server_fallback_do_not_send_it(): void
+    {
+        $analysis = $this->analysisWithDocuments();
+        $analysis->documents()->update(['anthropic_file_id' => 'file_existing', 'anthropic_expires_at' => now()->addDays(30)]);
+        $this->client([$this->sse(['{}'])], 'claude-haiku-5-5')->analyze($analysis);
+
+        $request = $this->history[0]['request'];
+        $body = json_decode((string) $request->getBody(), true);
+        $this->assertSame('claude-haiku-5-5', $body['model']);
+        $this->assertArrayNotHasKey('fallbacks', $body);
+        $this->assertStringNotContainsString('server-side-fallback', $request->getHeaderLine('anthropic-beta'));
+    }
+
+    public function test_refusal_truncation_and_api_errors_are_translated(): void
+    {
+        $analysis = $this->analysisWithDocuments();
+        $analysis->documents()->update(['anthropic_file_id' => 'file_existing', 'anthropic_expires_at' => now()->addDays(30)]);
+
+        $cases = [
+            'refused' => $this->sse([''], 'refusal'),
+            'truncated' => $this->sse(['{"overview":'], 'max_tokens'),
+            'invalid_output' => $this->sse(['ovo nije json']),
+            'auth_failed' => new Response(401, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}'),
+            'rate_limited' => new Response(429, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}'),
+            'too_large' => new Response(400, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 1200000 tokens > 1000000 maximum"}}'),
+        ];
+
+        foreach ($cases as $expected => $response) {
+            $this->history = [];
+            try {
+                $this->client([$response])->analyze($analysis);
+                $this->fail("Očekivana greška {$expected}");
+            } catch (TenderAiException $e) {
+                $this->assertSame($expected, $e->errorCode, "Slučaj {$expected}");
+            }
+        }
+    }
+}

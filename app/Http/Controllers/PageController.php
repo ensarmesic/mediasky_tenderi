@@ -17,25 +17,53 @@ class PageController extends Controller
         return $user;
     }
 
-    public function home(Request $request)
+    private function protectedPage(Request $request, string $file)
     {
-        return $this->activeUser($request) ? redirect('/index.html') : redirect('/login');
+        if (!$this->activeUser($request)) return redirect('/login');
+        return response()->file(resource_path('static/'.$file), [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+        ]);
     }
 
-    public function login()
+    public function home(Request $request)
     {
+        return $this->activeUser($request) ? redirect('/dashboard') : redirect('/login');
+    }
+
+    public function login(Request $request)
+    {
+        if ($this->activeUser($request)) return redirect('/dashboard');
         return response()->file(public_path('login.html'));
+    }
+
+    public function dashboard(Request $request)
+    {
+        return $this->protectedPage($request, 'dashboard.html');
+    }
+
+    public function analyses(Request $request)
+    {
+        return $this->protectedPage($request, 'analyses.html');
+    }
+
+    public function analysis(Request $request)
+    {
+        return $this->protectedPage($request, 'analysis.html');
     }
 
     public function calculator(Request $request)
     {
-        if (!$this->activeUser($request)) return redirect('/login');
-        return response()->file(resource_path('static/index.html'));
+        return $this->protectedPage($request, 'index.html');
+    }
+
+    public function company(Request $request)
+    {
+        return $this->protectedPage($request, 'company.html');
     }
 
     public function account(Request $request)
     {
-        if (!$this->activeUser($request)) return redirect('/login');
-        return response()->file(resource_path('static/account.html'));
+        return $this->protectedPage($request, 'account.html');
     }
 }

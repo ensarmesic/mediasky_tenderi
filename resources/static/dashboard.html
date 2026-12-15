@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pregled | MediaSky Tenderi</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
+</head>
+<body class="tk-app" data-page="dashboard">
+  <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
+  <header id="tkNav"></header>
+
+  <main class="tk-page">
+    <div class="tk-page-header">
+      <div>
+        <span class="tk-eyebrow" id="greetingDate">&nbsp;</span>
+        <h1 class="tk-page-title" id="greeting">Dobro došli</h1>
+        <p class="tk-page-subtitle">Pregled analiza tenderske dokumentacije, rokova za ponude i kalkulacija.</p>
+      </div>
+      <div class="tk-page-actions">
+        <a class="tk-btn" href="/kalkulator" id="calcLink"></a>
+        <a class="tk-btn tk-btn-primary" href="/analize#nova" id="newAnalysisLink"></a>
+      </div>
+    </div>
+
+    <div id="aiNotice" class="tk-stack" style="margin-bottom:20px"></div>
+
+    <section class="tk-grid tk-grid-4" id="stats" aria-label="Ključni pokazatelji">
+      <div class="tk-card tk-stat"><span class="tk-skeleton" style="width:100%;height:42px"></span></div>
+      <div class="tk-card tk-stat"><span class="tk-skeleton" style="width:100%;height:42px"></span></div>
+      <div class="tk-card tk-stat"><span class="tk-skeleton" style="width:100%;height:42px"></span></div>
+      <div class="tk-card tk-stat"><span class="tk-skeleton" style="width:100%;height:42px"></span></div>
+    </section>
+
+    <div class="tk-split tk-section">
+      <div class="tk-stack" style="gap:20px">
+        <section class="tk-card">
+          <div class="tk-card-head">
+            <div>
+              <div class="tk-card-title">Predstojeći rokovi za ponude</div>
+              <div class="tk-card-sub">Iz završenih analiza, poredano po datumu</div>
+            </div>
+          </div>
+          <ul class="tk-list" id="upcomingList">
+            <li class="tk-list-item"><span class="tk-skeleton" style="width:60%"></span></li>
+          </ul>
+        </section>
+
+        <section class="tk-card" id="pipelineCard">
+          <div class="tk-card-head"><div><div class="tk-card-title">Uspješnost na tenderima</div><div class="tk-card-sub">Status se postavlja na stranici svake analize</div></div></div>
+          <div class="tk-card-body" id="pipelineBody"><span class="tk-skeleton" style="width:50%"></span></div>
+        </section>
+
+        <section class="tk-card">
+          <div class="tk-card-head">
+            <div class="tk-card-title">Nedavne analize</div>
+            <a class="tk-btn tk-btn-ghost tk-btn-sm" href="/analize">Sve analize</a>
+          </div>
+          <ul class="tk-list" id="recentList">
+            <li class="tk-list-item"><span class="tk-skeleton" style="width:70%"></span></li>
+          </ul>
+        </section>
+      </div>
+
+      <aside class="tk-stack" style="gap:20px">
+        <section class="tk-hero-card">
+          <div>
+            <h2>Nova tenderska dokumentacija?</h2>
+            <p>Ubacite PDF, Word ili Excel dokumente. Claude izdvaja uslove, potrebne dokumente, garancije, rokove, rizike i predmjer.</p>
+          </div>
+          <a class="tk-btn" href="/analize#nova" id="heroLink"></a>
+        </section>
+
+        <section class="tk-card" id="docsAttentionCard" hidden>
+          <div class="tk-card-head"><div class="tk-card-title">Dokumenti za obnovu</div><a class="tk-small tk-strong" href="/firma#dokumenti">Arhiva</a></div>
+          <ul class="tk-list" id="docsAttention"></ul>
+        </section>
+
+        <section class="tk-card tk-card-body">
+          <div class="tk-card-title" style="margin-bottom:14px">Kako radi</div>
+          <div class="tk-stack" style="gap:14px">
+            <div class="tk-step"><b>1</b><div><strong>Ubacite dokumentaciju</strong>Tenderska dokumentacija, specifikacija, predmjer, nacrt ugovora.</div></div>
+            <div class="tk-step"><b>2</b><div><strong>Pregledajte analizu</strong>Svaki uslov ima izvor (dokument i stranicu) i stavku u checklisti.</div></div>
+            <div class="tk-step"><b>3</b><div><strong>Pripremite ponudu</strong>Označavajte prikupljeno, pitajte Claude i prebacite predmjer u kalkulator.</div></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/js/shell.js?v=20261215-3"></script>
+  <script src="/js/dashboard.js?v=20261215-3"></script>
+</body>
+</html>

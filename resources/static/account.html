@@ -3,117 +3,123 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <meta http-equiv="Pragma" content="no-cache" />
-  <meta http-equiv="Expires" content="0" />
+  <title>Nalog | MediaSky Tenderi</title>
+  <link rel="icon" href="/favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
-  <title>Nalog | Tenderski Kalkulator</title>
-  <link rel="stylesheet" href="styles.css?v=20261120-09" />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
 </head>
-<body class="account-page">
-  <main class="app account-app">
-    <header class="topbar account-hero">
-      <img class="account-hero-logo" src="assets/logo.png" alt="Logo kompanije" />
-      <div class="topbar-copy">
-        <span class="topbar-eyebrow">Postavke i administracija</span>
-        <h1>Korisnički nalog</h1>
-        <p>Upravljajte pristupom, korisnicima i pregledom sistema.</p>
+<body class="tk-app" data-page="account">
+  <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
+  <header id="tkNav"></header>
+
+  <main class="tk-page">
+    <div class="tk-page-header">
+      <div>
+        <span class="tk-eyebrow">Postavke</span>
+        <h1 class="tk-page-title">Korisnički nalog</h1>
+        <p class="tk-page-subtitle">Prijavljeni ste kao <strong id="currentUsername">-</strong>. Ovdje mijenjate lozinku, a administratori upravljaju korisnicima.</p>
       </div>
-    </header>
+    </div>
 
-    <section class="tools-bar account-toolbar">
-      <div class="tools-group">
-        <a class="nav-link-btn" href="index.html">Kalkulator</a>
-      </div>
-      <div class="tools-group tools-group--right">
-        <button id="logoutBtn" class="logout-btn" type="button">Odjava</button>
-      </div>
-    </section>
-
-    <section class="account-grid">
-      <article class="account-card">
-        <h2>Promjena lozinke</h2>
-        <p class="account-note">Prijavljeni korisnik: <strong id="currentUsername">-</strong></p>
-        <form id="passwordForm" class="account-form account-form--password">
-          <label for="currentPassword">Trenutna lozinka</label>
-          <input id="currentPassword" type="password" required />
-
-          <label for="newPassword">Nova lozinka</label>
-          <input id="newPassword" type="password" required minlength="4" />
-
-          <label for="confirmPassword">Potvrdi novu lozinku</label>
-          <input id="confirmPassword" type="password" required minlength="4" />
-
-          <button type="submit">Sačuvaj novu lozinku</button>
+    <div class="tk-account-grid">
+      <div class="tk-stack" style="gap:20px">
+      <section class="tk-card">
+        <div class="tk-card-head"><div class="tk-card-title">Promjena lozinke</div></div>
+        <form id="passwordForm" class="tk-card-body tk-form">
+          <div class="tk-field">
+            <label class="tk-label" for="currentPassword">Trenutna lozinka</label>
+            <input id="currentPassword" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="tk-field">
+            <label class="tk-label" for="newPassword">Nova lozinka</label>
+            <input id="newPassword" type="password" autocomplete="new-password" required minlength="4" />
+          </div>
+          <div class="tk-field">
+            <label class="tk-label" for="confirmPassword">Potvrdi novu lozinku</label>
+            <input id="confirmPassword" type="password" autocomplete="new-password" required minlength="4" />
+          </div>
+          <button type="submit" class="tk-btn tk-btn-primary">Sačuvaj novu lozinku</button>
           <p id="passwordMsg" class="account-msg" hidden></p>
         </form>
-      </article>
+      </section>
 
-      <article id="dashboardCard" class="account-card" hidden>
-        <h2>Dashboard</h2>
-        <p class="account-note">Pregled stanja sistema i posljednjih izmjena.</p>
-        <div class="admin-stats" id="adminStats">
-          <div class="admin-stat"><span>Korisnici</span><strong id="statUsersTotal">0</strong></div>
-          <div class="admin-stat"><span>Aktivni korisnici</span><strong id="statUsersActive">0</strong></div>
-          <div class="admin-stat"><span>Tenderi</span><strong id="statTenders">0</strong></div>
-          <div class="admin-stat"><span>Stavke tendera</span><strong id="statTenderRows">0</strong></div>
-          <div class="admin-stat"><span>Ukupna vrijednost (neto)</span><strong id="statNetTotal">0,00 KM</strong></div>
-        </div>
-        <div class="table-wrap account-recent-wrap">
-          <table id="recentUpdatesTable">
-            <thead>
-              <tr>
-                <th>Korisnik</th>
-                <th>Tip</th>
-                <th>Vrijeme</th>
-              </tr>
-            </thead>
-            <tbody id="recentUpdatesBody"></tbody>
-          </table>
-        </div>
-      </article>
-
-      <article id="usersCard" class="account-card" hidden>
-        <h2>Korisnici</h2>
-        <p class="account-note">Maksimalno <span id="maxUsersValue">10</span> korisnika.</p>
-        <form id="userForm" class="account-form account-form--create-user">
-          <label for="newUsername">Novo korisničko ime</label>
-          <input id="newUsername" type="text" required />
-
-          <label for="newUserPassword">Lozinka</label>
-          <input id="newUserPassword" type="password" required minlength="4" />
-
-          <label class="account-check">
-            <input id="newUserAdmin" type="checkbox" />
-            <span>Administrator</span>
-          </label>
-
-          <button type="submit">Dodaj korisnika</button>
-          <p id="userMsg" class="account-msg" hidden></p>
+      <section class="tk-card">
+        <div class="tk-card-head"><div><div class="tk-card-title">Podsjetnici e-mailom</div><div class="tk-card-sub">Svako jutro u 7:00, samo kada ima rokova</div></div></div>
+        <form id="notifyForm" class="tk-card-body tk-form">
+          <div class="tk-field">
+            <label class="tk-label" for="notifyEmail">E-mail za obavještenja</label>
+            <input id="notifyEmail" type="email" autocomplete="email" placeholder="ime@firma.ba" />
+          </div>
+          <label class="tk-check"><input id="notifyEnabled" type="checkbox" checked /> <span>Šalji podsjetnike za rokove mojih tendera</span></label>
+          <p class="tk-hint">Rok za ponude (7, 3 i 1 dan prije i na dan), rok za pojašnjenje, obilazak lokacije, e-aukcija i rok za žalbu. Administratori dobijaju i upozorenja za dokumente firme koji ističu.</p>
+          <button type="submit" class="tk-btn">Sačuvaj</button>
         </form>
+      </section>
+      </div>
 
-        <div class="table-wrap account-users-wrap">
-          <table id="usersTable">
-            <thead>
-              <tr>
-                <th>Korisnik</th>
-                <th>Uloga</th>
-                <th>Status</th>
-                <th>Kreiran</th>
-                <th>Admin promjena lozinke</th>
-                <th>Akcije</th>
-              </tr>
-            </thead>
-            <tbody id="usersBody"></tbody>
-          </table>
-        </div>
-      </article>
-    </section>
+      <div class="tk-stack" style="gap:20px">
+        <section id="dashboardCard" class="tk-card" hidden>
+          <div class="tk-card-head">
+            <div>
+              <div class="tk-card-title">Stanje sistema</div>
+              <div class="tk-card-sub">Kalkulacije svih korisnika i posljednje izmjene</div>
+            </div>
+          </div>
+          <div class="tk-card-body">
+            <div class="tk-grid tk-grid-4" id="adminStats">
+              <div><div class="tk-stat-label">Korisnici</div><div class="tk-stat-value" id="statUsersTotal">0</div><div class="tk-small tk-muted"><span id="statUsersActive">0</span> aktivnih</div></div>
+              <div><div class="tk-stat-label">Tenderi u kalkulatoru</div><div class="tk-stat-value" id="statTenders">0</div></div>
+              <div><div class="tk-stat-label">Stavke</div><div class="tk-stat-value" id="statTenderRows">0</div></div>
+              <div><div class="tk-stat-label">Vrijednost (neto)</div><div class="tk-stat-value" style="font-size:19px" id="statNetTotal">0,00 KM</div></div>
+            </div>
+          </div>
+          <div class="tk-table-wrap" style="border-top:1px solid var(--tk-border);max-height:320px;overflow-y:auto">
+            <table class="tk-table" id="recentUpdatesTable">
+              <thead><tr><th>Korisnik</th><th>Tip</th><th>Vrijeme</th></tr></thead>
+              <tbody id="recentUpdatesBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="usersCard" class="tk-card" hidden>
+          <div class="tk-card-head">
+            <div>
+              <div class="tk-card-title">Korisnici</div>
+              <div class="tk-card-sub">Maksimalno <span id="maxUsersValue">10</span> korisnika</div>
+            </div>
+          </div>
+          <form id="userForm" class="tk-card-body tk-row" style="align-items:flex-end;border-bottom:1px solid var(--tk-border)">
+            <div class="tk-field" style="flex:1 1 180px">
+              <label class="tk-label" for="newUsername">Korisničko ime</label>
+              <input id="newUsername" type="text" autocomplete="off" required />
+            </div>
+            <div class="tk-field" style="flex:1 1 180px">
+              <label class="tk-label" for="newUserPassword">Lozinka</label>
+              <input id="newUserPassword" type="password" autocomplete="new-password" required minlength="4" />
+            </div>
+            <label class="tk-check" style="height:40px">
+              <input id="newUserAdmin" type="checkbox" />
+              <span>Administrator</span>
+            </label>
+            <button type="submit" class="tk-btn tk-btn-primary">Dodaj korisnika</button>
+            <p id="userMsg" class="account-msg" style="flex-basis:100%" hidden></p>
+          </form>
+          <div class="tk-table-wrap">
+            <table class="tk-table" id="usersTable">
+              <thead>
+                <tr><th>Korisnik</th><th>Uloga</th><th>Status</th><th>Kreiran</th><th>Nova lozinka</th><th>Akcije</th></tr>
+              </thead>
+              <tbody id="usersBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
   </main>
 
-  <script src="auth.js?v=20260306-01"></script>
-  <script src="account.js?v=20261120-01"></script>
+  <script src="/js/shell.js?v=20261215-3"></script>
+  <script src="/account.js?v=20261215-3"></script>
 </body>
 </html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Firma | MediaSky Tenderi</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
+</head>
+<body class="tk-app" data-page="company">
+  <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
+  <header id="tkNav"></header>
+
+  <main class="tk-page">
+    <div class="tk-page-header">
+      <div>
+        <span class="tk-eyebrow">Firma</span>
+        <h1 class="tk-page-title">Podaci firme, dokumenti i reference</h1>
+        <p class="tk-page-subtitle">Jednom unesite podatke firme, arhivirajte uvjerenja i certifikate i vodite reference. Aplikacija ih koristi za popunjavanje obrazaca i provjeru uslova iz tenderske dokumentacije.</p>
+      </div>
+    </div>
+
+    <div class="tk-tabs" role="tablist" aria-label="Dijelovi">
+      <button type="button" class="tk-tab is-active" role="tab" data-tab="profil">Podaci firme</button>
+      <button type="button" class="tk-tab" role="tab" data-tab="dokumenti">Dokumenti <span class="tk-tab-count" id="docCount">0</span></button>
+      <button type="button" class="tk-tab" role="tab" data-tab="reference">Reference <span class="tk-tab-count" id="refCount">0</span></button>
+    </div>
+
+    <section class="tk-tab-panel" id="panel-profil"></section>
+    <section class="tk-tab-panel" id="panel-dokumenti" hidden></section>
+    <section class="tk-tab-panel" id="panel-reference" hidden></section>
+  </main>
+
+  <script src="/js/shell.js?v=20261215-3"></script>
+  <script src="/js/company.js?v=20261215-3"></script>
+</body>
+</html>

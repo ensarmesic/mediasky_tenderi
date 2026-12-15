@@ -18,7 +18,7 @@ class User extends Authenticatable
      * @var array<int, string>
      */
     protected $fillable = [
-        'name', 'username', 'is_admin', 'is_active',
+        'name', 'username', 'is_admin', 'is_active', 'notify_email', 'reminders_enabled',
         'email',
         'password',
     ];
@@ -40,6 +40,6 @@ class User extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'password' => 'hashed', 'is_admin' => 'boolean', 'is_active' => 'boolean',
+        'password' => 'hashed', 'is_admin' => 'boolean', 'is_active' => 'boolean', 'reminders_enabled' => 'boolean',
     ];
 }

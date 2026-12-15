@@ -1,44 +1,115 @@
-# Tenderski Kalkulator — Laravel 10 klon
+# mediasky_tenderi — MediaSky Tenderi (Laravel 10)
 
-PHP/MySQL verzija postojeće aplikacije sa nepromijenjenim frontend izgledom i funkcijama. Zahtijeva PHP 8.1, Laravel 10.50, Composer 2.x i MySQL 8. Node nije potreban jer je frontend statički i spreman u `public/`.
+Aplikacija za pripremu ponuda na javnim nabavkama:
 
-## Funkcije
+- **Analiza tendera (Claude AI):** ubacite tendersku dokumentaciju (PDF, Word, Excel), a Claude izdvaja sve što je potrebno da ponuda prođe: uslove kvalifikacije, dokumente za ponudu, garancije, rokove, kriterije, rizike, pitanja za ugovorni organ i kompletan predmjer. Svaki podatak ima izvor (dokument, stranica, tačka).
+- **Checklista za ponudu:** uslovi i dokumenti se označavaju kako se prikupljaju, uz bilješke. Napredak vidi cijeli tim.
+- **Pitaj Claude:** pitanja o konkretnom tenderu, s odgovorima iz dokumentacije.
+- **Kalkulator:** postojeći tenderski kalkulator sa svim funkcijama (kategorije, podstavke, materijali, PDV, scenariji umanjenja, Excel izvoz, ispis). Predmjer iz analize se prebacuje u kalkulator jednim klikom.
+- **Obrasci za ponudu (Word):** obrazac za dostavljanje ponude, izjave iz čl. 45, 51 i 52 ZJN, povjerljive informacije, sadržaj ponude i obrazac za cijenu, popunjeni podacima firme, tendera i cijenama iz kalkulatora (po lotovima, s popustom, PDV-om i iznosom slovima).
+- **Firma:** podaci firme za obrasce, arhiva dokumenata s rokovima važenja (uvjerenja iz čl. 45 važe tri mjeseca od izdavanja, čl. 72 st. 3) koja se automatski uparuje s uslovima iz tendera, i baza referenci.
+- **Procjena učešća:** Claude upoređuje uslove tendera s podacima firme, referencama i arhivom i preporučuje da li učestvovati (uz konkretne korake).
+- **Historija cijena:** kalkulator predlaže jedinične cijene iz ranijih kalkulacija za slične stavke.
+- **Status tendera:** u pripremi, predato, dobijeno ili nije dobijeno, sa statistikom uspješnosti na Pregledu.
+- **Podsjetnici e-mailom:** svako jutro zbirni e-mail s rokovima (ponude, pojašnjenje, obilazak lokacije, e-aukcija, žalba) i dokumentima koji ističu.
+- **Dopisi:** Claude piše nacrt zahtjeva za pojašnjenje ili žalbe na TD, uz pozivanje na ZJN; nacrt se uređuje i preuzima kao Word.
+- **Pregled:** predstojeći rokovi, uspješnost, dokumenti za obnovu, nedavne analize; administracija korisnika.
 
-- prijava, promjena lozinke, do 10 korisnika i administratorske kontrole
-- odvojeni tenderi i materijali za svakog korisnika
-- kategorije, podstavke, popusti, PDV i aukcijski scenariji
-- automatsko čuvanje, historija zadnjih 200 izmjena i zaštita od praznog prepisivanja
-- uvoz tekstualnih PDF i XLSX/CSV dokumenata, Excel XML izvoz i ispis
-- admin statistika, aktivacija/deaktivacija i reset korisničkih podataka
+PHP 8.1+, Laravel 10, Composer 2. Node nije potreban: frontend je statički, u `public/` i `resources/static/`.
 
 ## Lokalno pokretanje
 
-1. Kopirati `.env.example` u `.env` i unijeti lokalnu MySQL bazu.
-2. `composer install`
-3. `php artisan key:generate`
-4. `php artisan migrate --seed`
-5. `php artisan serve`
-
-Početna prijava je `admin` / `admin123`; odmah promijeniti lozinku.
-
-## Mediasky staging
-
-Projekt je zaključan na PHP 8.1 (`config.platform.php`) i ne traži Node, Redis ni bcmath. Na serveru:
-
 ```bash
-cd /var/www/html/ensar-app
-composer install --no-dev --optimize-autoloader
-cp .env.example .env
-# upisati DB_PASSWORD iz ~/.my.cnf, zatim:
+composer install
+cp .env.example .env          # upisati bazu i ANTHROPIC_API_KEY
 php artisan key:generate
 php artisan migrate --seed
+```
+
+Aplikacija treba **dva procesa** (dva terminala):
+
+```bash
+php artisan serve                                  # web aplikacija, http://127.0.0.1:8000
+php artisan queue:work --timeout=1800 --tries=1    # pozadinski radnik za Claude analize
+```
+
+Bez pozadinskog radnika analize ostaju „u redu čekanja”, a aplikacija to i javlja. Nakon izmjene PHP koda radnik treba ponovo pokrenuti (`php artisan queue:restart`).
+
+Početna prijava je `admin` / `admin123` (ili `CALC_APP_USER` / `CALC_APP_PASS`); odmah promijeniti lozinku.
+
+## Claude (Anthropic API)
+
+U `.env`:
+
+```dotenv
+ANTHROPIC_API_KEY=sk-ant-...          # https://platform.claude.com/settings/keys
+ANTHROPIC_MODEL=claude-opus-5-5       # podrazumijevano
+ANTHROPIC_ANALYSIS_EFFORT=high        # low | medium | high | xhigh | max
+QUEUE_CONNECTION=database
+```
+
+Kako radi:
+
+- Dokumenti se jednom šalju na Anthropic Files API i čuvaju se tamo najviše 90 dana (`ANTHROPIC_FILE_TTL`), kako bi pitanja mogla koristiti istu dokumentaciju bez ponovnog slanja. Brisanjem analize brišu se i sa Anthropic servera.
+- PDF Claude čita direktno, uključujući tabele i skenirane stranice (do 600 stranica po analizi). Word i Excel se pretvaraju u tekst na serveru. Stari `.doc`/`.xls` formati nisu podržani; treba ih sačuvati kao `.docx`/`.xlsx` ili PDF.
+- Rezultat je strukturisan JSON (structured outputs), pa je prikaz uvijek u ispravnom obliku. Ako Claude odbije zahtjev, API ga automatski ponavlja na rezervnom modelu.
+- Svaka analiza i pitanje se naplaćuju po potrošenim tokenima; potrošnja je vidljiva na tabu **Izvori** svake analize. Analiza se ne ponavlja automatski nakon greške.
+
+**Zakon o javnim nabavkama:** Claude uz svaku analizu i pitanje dobija pregled ZJN BiH ("Sl. glasnik BiH" 39/14, 59/22 i 50/24) iz `resources/ai/zjn-bih.md`, provjeren prema službenom tekstu zakona i izmjena. Na osnovu tog pregleda uslovima i rizicima dodaje pravni osnov (npr. „čl. 45 st. (4) ZJN”) i provjerava da li je tenderska dokumentacija u skladu sa zakonom. Kad se zakon izmijeni, ažurira se samo taj fajl.
+
+Kod: `app/Services/TenderAi/` (Claude klijent, šema rezultata i upute), `app/Jobs/` (pozadinski poslovi), `app/Http/Controllers/TenderAnalysisController.php` (API).
+
+## Mediasky staging (server)
+
+Projekt je zaključan na PHP 8.1 (`config.platform.php`) i ne traži Node, Redis ni bcmath.
+
+```bash
+cd /var/www/html/mediasky_tenderi
+composer install --no-dev --optimize-autoloader
+# u .env: ANTHROPIC_API_KEY=... i QUEUE_CONNECTION=database
+php artisan migrate --force
 setfacl -R -m u:www-data:rwX -m d:u:www-data:rwX storage bootstrap/cache
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 ```
 
-`.env` koristi file cache/session, sync queue i log mailer. Server ograničava upload na 2 MB, pa PDF/XLSX dokument mora biti manji od toga. Skenirani PDF bez tekstualnog sloja zahtijeva OCR prije uvoza.
+**Obavezno na serveru:**
+
+1. **Pozadinski radnik** mora stalno raditi, npr. kao systemd servis ili Supervisor program:
+
+   ```ini
+   [program:tenderi-queue]
+   command=php /var/www/html/mediasky_tenderi/artisan queue:work --timeout=1800 --tries=1 --sleep=3
+   user=www-data
+   autostart=true
+   autorestart=true
+   stopwaitsecs=1810
+   ```
+
+   Nakon svakog deploya: `php artisan queue:restart`.
+
+2. **`QUEUE_CONNECTION=database`**, ne `sync`. Sa `sync` analiza (nekoliko minuta) bi se izvršavala unutar HTTP zahtjeva i prekinuo bi je PHP/web server timeout.
+
+3. **Limit za upload.** Server trenutno ograničava upload na 2 MB, što je premalo za tendersku dokumentaciju. Aplikacija prima do 50 MB po dokumentu i 150 MB ukupno. U `php.ini` postaviti npr. `upload_max_filesize = 50M` i `post_max_size = 160M`, a u web serveru `client_max_body_size 160m;` (nginx) ili `LimitRequestBody` (Apache).
+
+4. Server mora imati izlazni HTTPS pristup prema `api.anthropic.com`.
+
+5. **Podsjetnici e-mailom:** u `.env` postaviti SMTP (`MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_ENCRYPTION`, `MAIL_FROM_ADDRESS`) i `APP_URL` na stvarnu adresu aplikacije (linkovi u e-mailu), te dodati Laravel scheduler u cron:
+
+   ```cron
+   * * * * * cd /var/www/html/mediasky_tenderi && php artisan schedule:run >> /dev/null 2>&1
+   ```
+
+   Podsjetnici se šalju svako jutro u 7:00 (`php artisan tenders:reminders`; probno bez slanja: `--dry-run`). Svaki korisnik upisuje svoj e-mail na stranici Nalog. Lokalno je `MAIL_MAILER=log`, pa se e-mailovi upisuju u `storage/logs/laravel.log`.
+
+## Testovi
+
+```bash
+php artisan test
+```
+
+Testovi ne zovu Claude: koriste lažni AI klijent i simulirane HTTP odgovore Anthropic API-ja.
 
 ## Sigurnosna napomena
 
