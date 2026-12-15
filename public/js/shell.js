@@ -137,6 +137,14 @@
     return `${n < 0 ? "-" : ""}${int.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${dec}${suffix}`;
   }
 
+  /** Procijenjeni AI trošak u dolarima: "≈ $1,51" (ispod centa: "< $0,01"). */
+  function formatUsd(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return "$0,00";
+    if (n < 0.01) return "< $0,01";
+    return "≈ $" + n.toFixed(2).replace(".", ",");
+  }
+
   function dateTile(value) {
     const d = parseDate(value);
     if (!d) return '<div class="tk-date-tile"><b>?</b><small>datum</small></div>';
@@ -414,6 +422,7 @@
     formatBytes,
     formatNumber,
     formatMoney,
+    formatUsd,
     daysUntil,
     relativeDays,
     timeAgo,

@@ -110,6 +110,8 @@ class TenderAnalysisController extends Controller
                     ->whereDate('submission_deadline', '>=', now()->toDateString())->count(),
             ],
             'pipeline' => $this->pipelineStats($base),
+            // Procijenjena Claude potrošnja ovog mjeseca (USD), da se trošak vidi bez odlaska u Console.
+            'ai_cost_month' => round((float) (clone $base)->where('created_at', '>=', now()->startOfMonth())->sum('cost_usd'), 2),
             'upcoming' => $upcoming,
             'recent' => $recent,
             'documents_attention' => CompanyDocument::all()
@@ -237,6 +239,7 @@ class TenderAnalysisController extends Controller
                 'model' => $analysis->model,
                 'input_tokens' => $analysis->input_tokens,
                 'output_tokens' => $analysis->output_tokens,
+                'cost_usd' => round((float) $analysis->cost_usd, 4),
                 'started_at' => $analysis->started_at?->toIso8601String(),
                 'pipeline_note' => $analysis->pipeline_note,
                 'assessment' => $analysis->assessment ? TenderAnalysisSchema::normalizeAssessment($analysis->assessment) : null,

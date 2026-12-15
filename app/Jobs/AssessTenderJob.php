@@ -42,6 +42,7 @@ class AssessTenderJob implements ShouldQueue
                 'assessed_at' => now(),
                 'input_tokens' => $analysis->input_tokens + $result->inputTokens,
                 'output_tokens' => $analysis->output_tokens + $result->outputTokens,
+                'cost_usd' => (float) $analysis->cost_usd + $result->costUsd,
             ])->save();
         } catch (TenderAiException $e) {
             $analysis->forceFill(['assessment_status' => 'failed', 'assessment_error' => $e->userMessage()])->save();

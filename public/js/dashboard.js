@@ -27,8 +27,9 @@
     return `<span class="tk-badge ${cls}">${escapeHtml(label)}</span>`;
   }
 
-  function stat(icon, tone, label, value) {
-    return `<div class="tk-card tk-stat"><span class="tk-stat-icon ${tone}">${ICONS[icon]}</span><div><div class="tk-stat-label">${escapeHtml(label)}</div><div class="tk-stat-value">${escapeHtml(value)}</div></div></div>`;
+  function stat(icon, tone, label, value, note = "") {
+    const sub = note ? `<div class="tk-small tk-muted">${escapeHtml(note)}</div>` : "";
+    return `<div class="tk-card tk-stat"><span class="tk-stat-icon ${tone}">${ICONS[icon]}</span><div><div class="tk-stat-label">${escapeHtml(label)}</div><div class="tk-stat-value">${escapeHtml(value)}</div>${sub}</div></div>`;
   }
 
   function empty(icon, title, text) {
@@ -54,7 +55,7 @@
 
     document.getElementById("stats").innerHTML = [
       stat("file", "", "Analizirani tenderi", data.counts.completed),
-      stat("sparkle", "", "Analize u toku", data.counts.in_progress),
+      stat("sparkle", "", "Analize u toku", data.counts.in_progress, "AI trošak ovaj mjesec: " + window.Tk.formatUsd(data.ai_cost_month)),
       stat("calendar", data.counts.upcoming_deadlines ? "is-amber" : "is-green", "Otvoreni rokovi", data.counts.upcoming_deadlines),
       stat("calculator", "is-green", "Tenderi u kalkulatoru", data.calculator.tenders),
     ].join("");

@@ -54,6 +54,7 @@ class AnalyzeTenderJob implements ShouldQueue
                 'model' => $result->model,
                 'input_tokens' => $analysis->input_tokens + $result->inputTokens,
                 'output_tokens' => $analysis->output_tokens + $result->outputTokens,
+                'cost_usd' => (float) $analysis->cost_usd + $result->costUsd,
                 'completed_at' => now(),
             ])->save();
         } catch (TenderAiException $e) {

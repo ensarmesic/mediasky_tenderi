@@ -5,7 +5,7 @@ Aplikacija za pripremu ponuda na javnim nabavkama:
 - **Analiza tendera (Claude AI):** ubacite tendersku dokumentaciju (PDF, Word, Excel), a Claude izdvaja sve što je potrebno da ponuda prođe: uslove kvalifikacije, dokumente za ponudu, garancije, rokove, kriterije, rizike, pitanja za ugovorni organ i kompletan predmjer. Svaki podatak ima izvor (dokument, stranica, tačka).
 - **Checklista za ponudu:** uslovi i dokumenti se označavaju kako se prikupljaju, uz bilješke. Napredak vidi cijeli tim.
 - **Pitaj Claude:** pitanja o konkretnom tenderu, s odgovorima iz dokumentacije.
-- **Kalkulator:** postojeći tenderski kalkulator sa svim funkcijama (kategorije, podstavke, materijali, PDV, scenariji umanjenja, Excel izvoz, ispis). Predmjer iz analize se prebacuje u kalkulator jednim klikom.
+- **Kalkulator:** postojeći tenderski kalkulator sa svim funkcijama (kategorije, podstavke, materijali, PDV, scenariji umanjenja, Excel izvoz i uvoz u `.xlsx` formatu, ispis). Predmjer iz analize se prebacuje u kalkulator jednim klikom.
 - **Obrasci za ponudu (Word):** obrazac za dostavljanje ponude, izjave iz čl. 45, 51 i 52 ZJN, povjerljive informacije, sadržaj ponude i obrazac za cijenu, popunjeni podacima firme, tendera i cijenama iz kalkulatora (po lotovima, s popustom, PDV-om i iznosom slovima).
 - **Firma:** podaci firme za obrasce, arhiva dokumenata s rokovima važenja (uvjerenja iz čl. 45 važe tri mjeseca od izdavanja, čl. 72 st. 3) koja se automatski uparuje s uslovima iz tendera, i baza referenci.
 - **Procjena učešća:** Claude upoređuje uslove tendera s podacima firme, referencama i arhivom i preporučuje da li učestvovati (uz konkretne korake).
@@ -87,7 +87,9 @@ php artisan view:cache
    stopwaitsecs=1810
    ```
 
-   Nakon svakog deploya: `php artisan queue:restart`.
+   Nakon svakog deploya: `php artisan queue:restart`. Vrijednost `retry_after` za database red (`DB_QUEUE_RETRY_AFTER`, zadano 1900 s) mora ostati veća od `--timeout`, inače drugi radnik preuzme analizu koja još traje i označi je kao neuspjelu.
+
+   PHP mora imati CA certifikate za HTTPS prema api.anthropic.com (`curl.cainfo` i `openssl.cafile` u `php.ini`). Na Linux serverima je to obično već podešeno; bez toga analiza pada s greškom veze.
 
 2. **`QUEUE_CONNECTION=database`**, ne `sync`. Sa `sync` analiza (nekoliko minuta) bi se izvršavala unutar HTTP zahtjeva i prekinuo bi je PHP/web server timeout.
 

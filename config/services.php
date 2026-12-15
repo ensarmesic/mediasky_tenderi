@@ -35,9 +35,18 @@ return [
     // Bez ANTHROPIC_API_KEY SDK koristi prijavu iz `ant auth login`, ako postoji.
     'anthropic' => [
         'key' => env('ANTHROPIC_API_KEY'),
-        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-5'),
-        'analysis_effort' => env('ANTHROPIC_ANALYSIS_EFFORT', 'high'),
-        'question_effort' => env('ANTHROPIC_QUESTION_EFFORT', 'medium'),
+        // Model po zadatku: najjeftiniji koji zadatak radi dobro. ANTHROPIC_MODEL je zajednička
+        // zamjena za sve zadatke koji nemaju svoju postavku.
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+        'analysis_model' => env('ANTHROPIC_ANALYSIS_MODEL', 'claude-sonnet-5-5'),
+        'question_model' => env('ANTHROPIC_QUESTION_MODEL', 'claude-haiku-5-5'),
+        'assessment_model' => env('ANTHROPIC_ASSESSMENT_MODEL', 'claude-haiku-5-5'),
+        'draft_model' => env('ANTHROPIC_DRAFT_MODEL', 'claude-sonnet-5-5'),
+        // Effort: low / medium / high. Niži effort = manje "razmišljanja" = manje izlaznih tokena.
+        'analysis_effort' => env('ANTHROPIC_ANALYSIS_EFFORT', 'medium'),
+        'question_effort' => env('ANTHROPIC_QUESTION_EFFORT', 'low'),
+        'assessment_effort' => env('ANTHROPIC_ASSESSMENT_EFFORT', 'medium'),
+        'draft_effort' => env('ANTHROPIC_DRAFT_EFFORT', 'low'),
         'analysis_max_tokens' => (int) env('ANTHROPIC_ANALYSIS_MAX_TOKENS', 64000),
         'question_max_tokens' => (int) env('ANTHROPIC_QUESTION_MAX_TOKENS', 16000),
         // Koliko dugo Anthropic čuva uploadovane dokumente (sekunde, 1h - 90 dana).

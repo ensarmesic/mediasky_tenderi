@@ -41,10 +41,12 @@ class DraftTenderLetterJob implements ShouldQueue
                 'content' => $result->content,
                 'input_tokens' => $result->inputTokens,
                 'output_tokens' => $result->outputTokens,
+                'cost_usd' => $result->costUsd,
             ])->save();
             $draft->analysis->forceFill([
                 'input_tokens' => $draft->analysis->input_tokens + $result->inputTokens,
                 'output_tokens' => $draft->analysis->output_tokens + $result->outputTokens,
+                'cost_usd' => (float) $draft->analysis->cost_usd + $result->costUsd,
             ])->save();
         } catch (TenderAiException $e) {
             $draft->forceFill(['status' => 'failed', 'error_message' => $e->userMessage()])->save();

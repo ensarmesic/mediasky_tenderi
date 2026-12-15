@@ -58,29 +58,25 @@ class ClaudeTenderAiClient implements TenderAiClient
 
         return $this->withFreshFilesOnFailure($documents, function () use ($documents) {
             $content = $this->documentBlocks($documents, cacheLast: false);
-            $content[] = ['type' => 'text', 'text' => TenderAnalysisSchema::analysisInstruction(count($documents))];
+            $content[] = ['type' => 'text', 'text' => TenderAnalysisSchema::analysisInstruction(count($documents))
+                ."\n\n".TenderAnalysisSchema::outputFormatInstruction()];
 
             $message = $this->stream(
+                task: 'analysis',
                 maxTokens: $this->config['analysis_max_tokens'] ?? 64000,
                 system: TenderAnalysisSchema::systemPrompt(),
                 messages: [['role' => 'user', 'content' => $content]],
-                outputConfig: [
-                    'effort' => $this->config['analysis_effort'] ?? 'high',
-                    'format' => ['type' => 'json_schema', 'schema' => TenderAnalysisSchema::jsonSchema()],
-                ],
+                // Šema analize je prevelika za strogi json_schema mod ("compiled grammar is too large"),
+                // pa je šaljemo kao uputu u promptu, a odgovor svodimo na šemu u normalize().
+                outputConfig: ['effort' => $this->effort('analysis')],
             );
 
-            $decoded = json_decode($this->text($message), true);
-            if (!is_array($decoded)) {
+            $decoded = self::decodeJsonObject($this->text($message));
+            if ($decoded === null) {
                 throw new TenderAiException('invalid_output');
             }
 
-            return new TenderAiResult(
-                TenderAnalysisSchema::normalize($decoded),
-                $message->model,
-                $this->inputTokens($message),
-                $message->usage->outputTokens,
-            );
+            return $this->result(TenderAnalysisSchema::normalize($decoded), $message);
         });
     }
 
@@ -102,10 +98,11 @@ class ClaudeTenderAiClient implements TenderAiClient
             }
 
             $message = $this->stream(
+                task: 'question',
                 maxTokens: $this->config['question_max_tokens'] ?? 16000,
                 system: TenderAnalysisSchema::systemPrompt()."\n\n".TenderAnalysisSchema::questionInstruction(),
                 messages: $messages,
-                outputConfig: ['effort' => $this->config['question_effort'] ?? 'medium'],
+                outputConfig: ['effort' => $this->effort('question')],
             );
 
             $text = trim($this->text($message));
@@ -113,7 +110,7 @@ class ClaudeTenderAiClient implements TenderAiClient
                 throw new TenderAiException('invalid_output');
             }
 
-            return new TenderAiResult($text, $message->model, $this->inputTokens($message), $message->usage->outputTokens);
+            return $this->result($text, $message);
         });
     }
 
@@ -127,47 +124,46 @@ class ClaudeTenderAiClient implements TenderAiClient
         ]];
 
         $message = $this->stream(
+            task: 'assessment',
             maxTokens: 32000,
             system: TenderAnalysisSchema::systemPrompt(),
             messages: [['role' => 'user', 'content' => $content]],
             outputConfig: [
-                'effort' => $this->config['analysis_effort'] ?? 'high',
+                'effort' => $this->effort('assessment'),
                 'format' => ['type' => 'json_schema', 'schema' => TenderAnalysisSchema::assessmentSchema()],
             ],
         );
-        $decoded = json_decode($this->text($message), true);
-        if (!is_array($decoded)) {
+        $decoded = self::decodeJsonObject($this->text($message));
+        if ($decoded === null) {
             throw new TenderAiException('invalid_output');
         }
 
-        return new TenderAiResult(TenderAnalysisSchema::normalizeAssessment($decoded), $message->model, $this->inputTokens($message), $message->usage->outputTokens);
+        return $this->result(TenderAnalysisSchema::normalizeAssessment($decoded), $message);
     }
 
     public function draft(TenderAnalysis $analysis, string $kind, string $instructions, array $company): TenderAiResult
     {
-        $documents = $analysis->documents()->get();
+        // Dopis se piše iz već urađene analize (sa izvorima: član, stranica) i podataka firme.
+        // Cijela dokumentacija se ne šalje ponovo: to je bilo ~10x više ulaznih tokena za isti dopis.
+        $content = [[
+            'type' => 'text',
+            'text' => TenderAnalysisSchema::draftInstruction($kind, $company['today'] ?? now()->toDateString(), $instructions)
+                ."\n\n<analiza>\n".$this->analysisJson($analysis)."\n</analiza>\n\n<firma>\n"
+                .json_encode($company['profile'] ?? [], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)."\n</firma>",
+        ]];
+        $message = $this->stream(
+            task: 'draft',
+            maxTokens: 24000,
+            system: TenderAnalysisSchema::systemPrompt(),
+            messages: [['role' => 'user', 'content' => $content]],
+            outputConfig: ['effort' => $this->effort('draft')],
+        );
+        $text = trim($this->text($message));
+        if ($text === '') {
+            throw new TenderAiException('invalid_output');
+        }
 
-        return $this->withFreshFilesOnFailure($documents, function () use ($analysis, $documents, $kind, $instructions, $company) {
-            $content = $this->documentBlocks($documents, cacheLast: true);
-            $content[] = [
-                'type' => 'text',
-                'text' => TenderAnalysisSchema::draftInstruction($kind, $company['today'] ?? now()->toDateString(), $instructions)
-                    ."\n\n<analiza>\n".$this->analysisJson($analysis)."\n</analiza>\n\n<firma>\n"
-                    .json_encode($company['profile'] ?? [], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)."\n</firma>",
-            ];
-            $message = $this->stream(
-                maxTokens: 24000,
-                system: TenderAnalysisSchema::systemPrompt(),
-                messages: [['role' => 'user', 'content' => $content]],
-                outputConfig: ['effort' => $this->config['analysis_effort'] ?? 'high'],
-            );
-            $text = trim($this->text($message));
-            if ($text === '') {
-                throw new TenderAiException('invalid_output');
-            }
-
-            return new TenderAiResult($text, $message->model, $this->inputTokens($message), $message->usage->outputTokens);
-        });
+        return $this->result($text, $message);
     }
 
     /** Rezultat analize bez pojedinačnih stavki predmjera (dovoljan je broj stavki i kategorije). */
@@ -195,9 +191,44 @@ class ClaudeTenderAiClient implements TenderAiClient
         }
     }
 
-    private function stream(int $maxTokens, string $system, array $messages, array $outputConfig): mixed
+    /** Model za zadatak (analysis, question, assessment, draft); bez posebne postavke vrijedi ANTHROPIC_MODEL. */
+    public function modelFor(string $task): string
     {
-        $model = $this->config['model'] ?? 'claude-opus-5-5';
+        $model = trim((string) ($this->config[$task.'_model'] ?? ''));
+        if ($model === '') {
+            $model = trim((string) ($this->config['model'] ?? ''));
+        }
+
+        return $model !== '' ? $model : 'claude-sonnet-5-5';
+    }
+
+    private function effort(string $task): string
+    {
+        $effort = strtolower(trim((string) ($this->config[$task.'_effort'] ?? '')));
+
+        return in_array($effort, ['low', 'medium', 'high', 'xhigh', 'max'], true) ? $effort : 'medium';
+    }
+
+    private function result(array|string $content, mixed $message): TenderAiResult
+    {
+        $usage = $message->usage;
+        $input = (int) $usage->inputTokens;
+        $read = (int) ($usage->cacheReadInputTokens ?? 0);
+        $write = (int) ($usage->cacheCreationInputTokens ?? 0);
+        $output = (int) $usage->outputTokens;
+
+        return new TenderAiResult(
+            $content,
+            $message->model,
+            $input + $read + $write,
+            $output,
+            ClaudePricing::cost((string) $message->model, $input, $output, $read, $write),
+        );
+    }
+
+    private function stream(string $task, int $maxTokens, string $system, array $messages, array $outputConfig): mixed
+    {
+        $model = $this->modelFor($task);
         // Ako sigurnosni klasifikator odbije zahtjev, API ga automatski ponavlja na rezervnom modelu.
         // Server-side fallback postoji samo za neke modele (npr. ne za Haiku), ostalima se ne šalje.
         $fallback = in_array($model, self::FALLBACK_MODELS, true) || str_starts_with($model, 'claude-fable-');
@@ -235,6 +266,26 @@ class ClaudeTenderAiClient implements TenderAiClient
         return $message;
     }
 
+    /** JSON objekt iz odgovora; podnosi markdown ograde i tekst prije/poslije objekta. */
+    public static function decodeJsonObject(string $text): ?array
+    {
+        $text = trim($text);
+        if (str_starts_with($text, '{')) {
+            $decoded = json_decode($text, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        $start = strpos($text, '{');
+        $end = strrpos($text, '}');
+        if ($start === false || $end === false || $end <= $start) {
+            return null;
+        }
+        $decoded = json_decode(substr($text, $start, $end - $start + 1), true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
     /** Spaja tekst svih text blokova (nakon eventualnog prelaska na rezervni model). */
     private function text(mixed $message): string
     {
@@ -248,12 +299,6 @@ class ClaudeTenderAiClient implements TenderAiClient
         return $text;
     }
 
-    private function inputTokens(mixed $message): int
-    {
-        $usage = $message->usage;
-
-        return (int) $usage->inputTokens + (int) ($usage->cacheReadInputTokens ?? 0) + (int) ($usage->cacheCreationInputTokens ?? 0);
-    }
 
     /**
      * @param  iterable<TenderDocument>  $documents
@@ -361,7 +406,10 @@ class ClaudeTenderAiClient implements TenderAiClient
         if (str_contains($message, 'credit balance')) {
             return 'billing';
         }
-        if (str_contains($message, 'too long') || str_contains($message, 'pages') || str_contains($message, 'too large') || str_contains($message, 'exceed')) {
+        if (str_contains($message, 'grammar') || str_contains($message, 'schema')) {
+            return 'bad_request';
+        }
+        if (str_contains($message, 'prompt is too long') || str_contains($message, 'pages') || str_contains($message, 'too many tokens')) {
             return 'too_large';
         }
 

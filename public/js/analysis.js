@@ -149,6 +149,7 @@
     if (a.submission_deadline) meta.push(`<span>${ICONS.calendar}Rok za ponude: <b style="color:var(--tk-text)">${escapeHtml(formatDate(a.submission_deadline))}</b> (${escapeHtml(relativeDays(a.submission_deadline))})</span>`);
     meta.push(`<span>${ICONS.file}${state.documents.length} ${plural(state.documents.length, "dokument", "dokumenta", "dokumenata")}</span>`);
     if (a.owner) meta.push(`<span>${ICONS.user}${escapeHtml(a.owner)}</span>`);
+    if (Number(a.cost_usd) > 0) meta.push(`<span title="Procijenjena cijena svih Claude zahtjeva za ovaj tender (analiza, pitanja, procjena, dopisi)">${ICONS.sparkle}AI trošak: ${escapeHtml(Tk.formatUsd(a.cost_usd))}</span>`);
     els.meta.innerHTML = meta.join("");
 
     const buttons = [];

@@ -38,7 +38,9 @@ return [
             'driver' => 'database',
             'table' => 'jobs',
             'queue' => 'default',
-            'retry_after' => 90,
+            // Mora biti duže od najdužeg posla (queue:work --timeout=1800): Claude analiza
+            // traje nekoliko minuta, a s 90 s bi drugi radnik preuzeo posao i označio ga kao neuspio.
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 1900),
             'after_commit' => false,
         ],
 

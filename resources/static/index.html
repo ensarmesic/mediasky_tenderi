@@ -13,6 +13,7 @@
   <link rel="icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/styles.css?v=20261127-03" />
   <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
+  <link rel="stylesheet" href="/css/calculator-theme.css?v=20261215-15" />
 </head>
 <body class="app-loading tk-calculator" data-page="calculator">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
@@ -59,7 +60,7 @@
       </div>
     </section>
 
-    <input id="importFileInput" class="visually-hidden" type="file" accept=".pdf,.xlsx,.xls,.xml,.csv,.txt" />
+    <input id="importFileInput" class="visually-hidden" type="file" accept=".pdf,.xlsx,.csv,.txt" />
     <dialog id="importDialog" class="import-dialog">
       <form method="dialog" class="import-dialog-card">
         <div class="import-dialog-head">
@@ -80,7 +81,7 @@
           <label><input type="radio" name="importMode" value="replace" /> <span>Zamijeni trenutne stavke</span></label>
         </fieldset>
         <div class="import-dialog-actions">
-          <button id="downloadImportTemplateBtn" value="default" type="button">Preuzmi Excel/CSV šablon</button>
+          <button id="downloadImportTemplateBtn" value="default" type="button">Preuzmi Excel šablon (.xlsx)</button>
           <button value="cancel" type="submit">Odustani</button>
           <button id="confirmImportBtn" class="primary-action" value="default" type="button">Uvezi stavke</button>
         </div>
@@ -199,12 +200,12 @@
             <th>Kolicina</th>
             <th>Jedinicna cijena</th>
             <th>Iznos bez PDV</th>
-            <th class="calc-col-alt1"><input id="altPrice1Label" class="calc-header-input" type="text" value="Jedinicna cijena 1" /></th>
-            <th class="calc-col-alt1"><input id="altTotal1Label" class="calc-header-input" type="text" value="Ukupan iznos 1" /></th>
-            <th class="calc-col-alt2"><input id="altPrice2Label" class="calc-header-input" type="text" value="Jedinicna cijena 2" /></th>
-            <th class="calc-col-alt2"><input id="altTotal2Label" class="calc-header-input" type="text" value="Ukupan iznos 2" /></th>
-            <th class="calc-col-alt3"><input id="altPrice3Label" class="calc-header-input" type="text" value="Jedinicna cijena 3" /></th>
-            <th class="calc-col-alt3"><input id="altTotal3Label" class="calc-header-input" type="text" value="Ukupan iznos 3" /></th>
+            <th class="calc-col-alt1"><textarea id="altPrice1Label" class="calc-header-input" rows="2" spellcheck="false">Jedinicna cijena 1</textarea></th>
+            <th class="calc-col-alt1"><textarea id="altTotal1Label" class="calc-header-input" rows="2" spellcheck="false">Ukupan iznos 1</textarea></th>
+            <th class="calc-col-alt2"><textarea id="altPrice2Label" class="calc-header-input" rows="2" spellcheck="false">Jedinicna cijena 2</textarea></th>
+            <th class="calc-col-alt2"><textarea id="altTotal2Label" class="calc-header-input" rows="2" spellcheck="false">Ukupan iznos 2</textarea></th>
+            <th class="calc-col-alt3"><textarea id="altPrice3Label" class="calc-header-input" rows="2" spellcheck="false">Jedinicna cijena 3</textarea></th>
+            <th class="calc-col-alt3"><textarea id="altTotal3Label" class="calc-header-input" rows="2" spellcheck="false">Ukupan iznos 3</textarea></th>
             <th>Opis</th>
             <th>Akcija</th>
           </tr>
@@ -320,8 +321,8 @@
     </section>
   </main>
 
-  <script src="/js/shell.js?v=20261215-3"></script>
-  <script src="/app.js?v=20261215-3"></script>
+  <script src="/js/shell.js?v=20261215-4"></script>
+  <script src="/app.js?v=20261215-5"></script>
 </body>
 </html>
 

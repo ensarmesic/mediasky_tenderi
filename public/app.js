@@ -572,7 +572,7 @@ async function readImportFile(file) {
     return parseSpreadsheetXmlImport(text, file.name);
   }
   if (/\.(csv|txt)$/i.test(file.name)) return parseCsvImport(text, file.name);
-  throw new Error("Ovaj Excel format nije podržan. Koristi .xlsx, aplikacijski .xls ili CSV datoteku.");
+  throw new Error("Ovaj format nije podržan. Za Excel koristi .xlsx (u Excelu: Sačuvaj kao → Excel radna knjiga .xlsx), a može i PDF ili CSV.");
 }
 
 function renderImportSummary(result) {
@@ -656,18 +656,33 @@ function applyPendingImport() {
 }
 
 function downloadImportTemplate() {
-  const content = [
-    "Kategorija;R. Br.;Opis;Opis 2;Jedinica mjere;Kolicina;Jedinicna cijena",
-    "Pripremni radovi;1;Primjer stavke;Dodatni opis;kom;1;100,00",
-    "Pripremni radovi;2;Druga stavka;;m2;10;25,50",
-  ].join("\r\n");
-  const blob = new Blob([`\uFEFF${content}`], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "sablon-za-uvoz-stavki.csv";
-  link.click();
-  URL.revokeObjectURL(url);
+  const header = ["Kategorija", "R. Br.", "Opis", "Opis 2", "Jedinica mjere", "Kolicina", "Jedinicna cijena"];
+  const examples = [
+    ["Pripremni radovi", "1", "Primjer stavke", "Dodatni opis", "kom", 1, 100],
+    ["Pripremni radovi", "2", "Druga stavka", "", "m2", 10, 25.5],
+  ];
+  const cell = (value, style) => (typeof value === "number"
+    ? `<Cell ss:StyleID="${style}"><Data ss:Type="Number">${value}</Data></Cell>`
+    : `<Cell ss:StyleID="${style}"><Data ss:Type="String">${escapeHtml(String(value))}</Data></Cell>`);
+  const border = '<Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/></Borders>';
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:x="urn:schemas-microsoft-com:office:excel">
+ <Styles>
+  <Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="11"/></Style>
+  <Style ss:ID="sHead"><Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/><Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1"/><Interior ss:Color="#DCEAF8" ss:Pattern="Solid"/>${border}</Style>
+  <Style ss:ID="sText"><Alignment ss:Vertical="Top" ss:WrapText="1"/>${border}</Style>
+  <Style ss:ID="sNum"><Alignment ss:Horizontal="Right" ss:Vertical="Top"/>${border}<NumberFormat ss:Format="#,##0.00"/></Style>
+ </Styles>
+ <Worksheet ss:Name="Stavke">
+  <Table>
+   <Column ss:Width="130"/><Column ss:Width="50"/><Column ss:Width="320"/><Column ss:Width="160"/><Column ss:Width="80"/><Column ss:Width="70"/><Column ss:Width="95"/>
+   <Row ss:Height="30">${header.map((h) => cell(h, "sHead")).join("")}</Row>
+   ${examples.map((r) => `<Row>${r.map((v) => cell(v, typeof v === "number" ? "sNum" : "sText")).join("")}</Row>`).join("\n   ")}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions>
+ </Worksheet>
+</Workbook>`;
+  return downloadXlsx(xml, "sablon-za-uvoz-stavki.xlsx", downloadImportTemplateBtn);
 }
 
 function currentStatePayload() {
@@ -1944,6 +1959,39 @@ function estimateExportRowHeightForColumns(columns) {
   );
 }
 
+/** Tabela pripremljena u pregledniku (Excel XML) server pretvara u pravi .xlsx dokument. */
+async function downloadXlsx(workbookXml, fileName, button) {
+  const notify = (message, type) => {
+    if (window.Tk && typeof window.Tk.showToast === "function") window.Tk.showToast(message, type);
+    else if (type === "error") window.alert(message);
+  };
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch("/api/export-xlsx", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/xml;charset=utf-8",
+        "X-File-Name": encodeURIComponent(fileName),
+      },
+      body: workbookXml,
+    });
+    if (!response.ok) throw new Error("export_failed");
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    notify("Izvoz u Excel (.xlsx) nije uspio. Provjerite vezu sa serverom i pokušajte ponovo.", "error");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 function exportExcel() {
   const altColumnLabels = getAltColumnLabels();
   const categoriesInOrder = orderedCategories();
@@ -2446,13 +2494,7 @@ function exportExcel() {
  </Worksheet>
 </Workbook>`;
 
-  const blob = new Blob([workbookXml], { type: "application/vnd.ms-excel;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `tender-kalkulacija-${new Date().toISOString().slice(0, 10)}.xls`;
-  a.click();
-  URL.revokeObjectURL(url);
+  return downloadXlsx(workbookXml, `tender-kalkulacija-${new Date().toISOString().slice(0, 10)}.xlsx`, exportExcelBtn);
 }
 
 function exportBasicExcel() {
@@ -2886,13 +2928,7 @@ function exportBasicExcel() {
  </Worksheet>
 </Workbook>`;
 
-  const blob = new Blob([workbookXml], { type: "application/vnd.ms-excel;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `tender-kalkulacija-osnovna-ukupno-${new Date().toISOString().slice(0, 10)}.xls`;
-  a.click();
-  URL.revokeObjectURL(url);
+  return downloadXlsx(workbookXml, `tender-kalkulacija-osnovna-ukupno-${new Date().toISOString().slice(0, 10)}.xlsx`, exportBasicExcelBtn);
 }
 
 rowsBody.addEventListener("click", (event) => {
@@ -3376,9 +3412,15 @@ if (expandAllBtn) {
 ].forEach((input) => {
   if (!input) return;
   input.addEventListener("input", saveState);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      input.blur();
+    }
+  });
   input.addEventListener("blur", () => {
-    if (input instanceof HTMLInputElement) {
-      input.value = input.value.trim() || DEFAULT_ALT_COLUMN_LABELS[input.id.replace("Label", "")];
+    if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
+      input.value = input.value.replace(/\s+/g, " ").trim() || DEFAULT_ALT_COLUMN_LABELS[input.id.replace("Label", "")];
     }
     saveState();
   });

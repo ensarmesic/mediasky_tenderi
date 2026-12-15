@@ -3,6 +3,7 @@ use App\Http\Controllers\CalculatorController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\OfferController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\SpreadsheetController;
 use App\Http\Controllers\TenderAnalysisController;
 use Illuminate\Support\Facades\Route;
 
@@ -81,3 +82,4 @@ Route::prefix('api')->middleware('session.user')->controller(OfferController::cl
     Route::post('/price-form', 'priceForm');
     Route::post('/price-history/suggest', 'suggestPrices');
 });
+Route::post('/api/export-xlsx', [SpreadsheetController::class, 'exportXlsx'])->middleware('session.user');

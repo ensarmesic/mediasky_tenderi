@@ -52,10 +52,12 @@ class AnswerTenderQuestionJob implements ShouldQueue
                 'answer' => $result->content,
                 'input_tokens' => $result->inputTokens,
                 'output_tokens' => $result->outputTokens,
+                'cost_usd' => $result->costUsd,
             ])->save();
             $question->analysis->forceFill([
                 'input_tokens' => $question->analysis->input_tokens + $result->inputTokens,
                 'output_tokens' => $question->analysis->output_tokens + $result->outputTokens,
+                'cost_usd' => (float) $question->analysis->cost_usd + $result->costUsd,
             ])->save();
         } catch (TenderAiException $e) {
             $question->forceFill(['status' => 'failed', 'error_message' => $e->userMessage()])->save();

@@ -6,6 +6,7 @@ use Anthropic\Client;
 use App\Models\TenderAnalysis;
 use App\Models\TenderQuestion;
 use App\Models\User;
+use App\Services\TenderAi\ClaudePricing;
 use App\Services\TenderAi\ClaudeTenderAiClient;
 use App\Services\TenderAi\TenderAiException;
 use GuzzleHttp\Client as GuzzleClient;
@@ -127,8 +128,9 @@ class ClaudeTenderAiClientTest extends TestCase
         $this->assertSame('default', $body['fallbacks']);
         $this->assertSame(['type' => 'adaptive'], $body['thinking']);
         $this->assertSame('high', $body['output_config']['effort']);
-        $this->assertSame('json_schema', $body['output_config']['format']['type']);
-        $this->assertFalse($body['output_config']['format']['schema']['additionalProperties']);
+        // Šema analize ide u prompt (strogi json_schema mod je odbija kao preveliku gramatiku).
+        $this->assertArrayNotHasKey('format', $body['output_config']);
+        $this->assertStringContainsString('<json_schema>', end($body['messages'][0]['content'])['text']);
         $content = $body['messages'][0]['content'];
         $this->assertSame(['type' => 'file', 'file_id' => 'file_pdf'], $content[0]['source']);
         $this->assertSame('Dokument 2: Spec.docx', $content[1]['title']);
@@ -231,6 +233,7 @@ class ClaudeTenderAiClientTest extends TestCase
             'invalid_output' => $this->sse(['ovo nije json']),
             'auth_failed' => new Response(401, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}'),
             'rate_limited' => new Response(429, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}'),
+            'bad_request' => new Response(400, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"invalid_request_error","message":"The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools."}}'),
             'too_large' => new Response(400, ['Content-Type' => 'application/json'], '{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 1200000 tokens > 1000000 maximum"}}'),
         ];
 
@@ -243,5 +246,61 @@ class ClaudeTenderAiClientTest extends TestCase
                 $this->assertSame($expected, $e->errorCode, "Slučaj {$expected}");
             }
         }
+    }
+
+    public function test_decode_json_object_tolerates_fences_and_surrounding_text(): void
+    {
+        $this->assertSame(['a' => 1], ClaudeTenderAiClient::decodeJsonObject('{"a":1}'));
+        $this->assertSame(['a' => 1], ClaudeTenderAiClient::decodeJsonObject("```json\n{\"a\":1}\n```"));
+        $this->assertSame(['a' => ['b' => '}']], ClaudeTenderAiClient::decodeJsonObject('Evo analize: {"a":{"b":"}"}} Kraj.'));
+        $this->assertNull(ClaudeTenderAiClient::decodeJsonObject('ovo nije json'));
+        $this->assertNull(ClaudeTenderAiClient::decodeJsonObject('[1,2]'));
+    }
+
+    public function test_pricing_uses_model_rates_cache_and_haiku_long_prompt_tier(): void
+    {
+        // Opus 5.5: 130.538 ulaz x $4 + 49.622 izlaz x $20 po milionu.
+        $this->assertEqualsWithDelta(1.5146, ClaudePricing::cost('claude-opus-5-5', 130538, 49622), 0.0001);
+        // Sonnet 5.5: keš-čitanje $0,10, upis u keš 1,25 x $2.
+        $this->assertEqualsWithDelta(0.2 + 0.01 + 0.25 + 1.0, ClaudePricing::cost('claude-sonnet-5-5', 100000, 100000, 100000, 100000), 0.0001);
+        // Haiku 5.5: do 100K tokena $0,10/$0,50, iznad $0,50/$2,50.
+        $this->assertEqualsWithDelta(0.01 + 0.005, ClaudePricing::cost('claude-haiku-5-5', 100000, 10000), 0.0001);
+        $this->assertEqualsWithDelta(0.065 + 0.025, ClaudePricing::cost('claude-haiku-5-5', 130000, 10000), 0.0001);
+    }
+
+    public function test_each_task_uses_its_own_model_and_records_cost(): void
+    {
+        $sdk = fn (array $responses) => new Client(apiKey: 'test-key', requestOptions: [
+            'transporter' => $guzzle = new GuzzleClient(['handler' => tap(HandlerStack::create(new MockHandler($responses)), fn ($s) => $s->push(Middleware::history($this->history)))]),
+            'streamingTransporter' => $guzzle,
+            'maxRetries' => 0,
+        ]);
+        $config = [
+            'key' => 'test-key',
+            'model' => 'claude-sonnet-5-5',
+            'question_model' => 'claude-haiku-5-5',
+            'draft_model' => '',
+            'draft_effort' => 'low',
+        ];
+
+        $client = new ClaudeTenderAiClient($config, $sdk([]));
+        $this->assertSame('claude-haiku-5-5', $client->modelFor('question'));
+        $this->assertSame('claude-sonnet-5-5', $client->modelFor('draft'));
+        $this->assertSame('claude-sonnet-5-5', $client->modelFor('analysis'));
+
+        $analysis = $this->analysisWithDocuments();
+        $analysis->forceFill(['status' => 'completed', 'result' => ['overview' => ['title' => 'T']]])->save();
+
+        $this->history = [];
+        $result = (new ClaudeTenderAiClient($config, $sdk([$this->sse(['Poštovani,'])])))->draft($analysis, 'clarification', '', ['profile' => []]);
+        $body = json_decode((string) $this->history[0]['request']->getBody(), true);
+        $this->assertSame('claude-sonnet-5-5', $body['model']);
+        $this->assertSame('low', $body['output_config']['effort']);
+        // Dopis se piše iz analize: nema uploada niti dokumenata u zahtjevu.
+        $this->assertCount(1, $this->history);
+        $this->assertSame(['text'], array_column($body['messages'][0]['content'], 'type'));
+        // Cijena po modelu iz odgovora (sse vraća claude-opus-5-5): 120 ulaz, 30 keš-čitanje, 77 izlaz.
+        $this->assertEqualsWithDelta(ClaudePricing::cost('claude-opus-5-5', 120, 77, 30, 0), $result->costUsd, 0.000001);
+        $this->assertGreaterThan(0, $result->costUsd);
     }
 }

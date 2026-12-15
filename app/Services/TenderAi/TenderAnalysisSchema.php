@@ -76,6 +76,17 @@ Zahtjevi po poljima:
 PROMPT;
     }
 
+    /** Uputa o formatu odgovora: JSON objekt po šemi analize (šema ide u prompt, ne u json_schema mod). */
+    public static function outputFormatInstruction(): string
+    {
+        $schema = json_encode(self::jsonSchema(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return "Format odgovora: vrati ISKLJUČIVO jedan validan JSON objekt, bez markdown ograda i bez ikakvog teksta prije ili poslije njega. "
+            ."Objekt mora tačno odgovarati ovoj JSON šemi: sva navedena polja su obavezna, nema dodatnih polja, "
+            ."za nepoznat podatak upiši prazan string, a za prazne liste []. Vrijednosti polja s 'enum' biraj samo iz ponuđenih.\n"
+            ."<json_schema>\n{$schema}\n</json_schema>";
+    }
+
     public static function questionInstruction(): string
     {
         return <<<'PROMPT'

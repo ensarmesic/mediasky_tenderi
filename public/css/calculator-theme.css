@@ -1,0 +1,1008 @@
+/* ==========================================================================
+   Kalkulator u dizajnu aplikacije MediaSky Tenderi
+   Sloj koji se učitava nakon styles.css i prevodi kalkulator na tk- dizajn sistem
+   (boje, kartice, dugmad, polja, tabele). Samo za ekran: ispis ostaje nepromijenjen.
+   ========================================================================== */
+
+@media screen {
+  html body.tk-calculator {
+    background: var(--tk-bg) !important;
+    color: var(--tk-text);
+    font-family: var(--tk-font);
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- Raspored ---------- */
+
+  html body.tk-calculator .app {
+    width: 100% !important;
+    max-width: 1720px !important;
+    margin: 0 auto !important;
+    padding: 24px 24px 72px !important;
+    animation: none !important;
+  }
+
+  html body.tk-calculator .app > section,
+  html body.tk-calculator .app > div,
+  html body.tk-calculator .app .setup-grid > section {
+    width: auto !important;
+    max-width: none !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  html body.tk-calculator .app h1,
+  html body.tk-calculator .app h2,
+  html body.tk-calculator .app h3 {
+    font-family: var(--tk-font-head);
+    color: var(--tk-text);
+    letter-spacing: -0.01em;
+  }
+
+  /* ---------- Kartice ---------- */
+
+  html body.tk-calculator .workspace-bar,
+  html body.tk-calculator .meta,
+  html body.tk-calculator .category-panel,
+  html body.tk-calculator .table-controls,
+  html body.tk-calculator .calc-table-wrap,
+  html body.tk-calculator .alt-summary-grid,
+  html body.tk-calculator .auction,
+  html body.tk-calculator .tenders-panel {
+    background: var(--tk-surface) !important;
+    background-image: none !important;
+    border: 1px solid var(--tk-border) !important;
+    border-radius: var(--tk-radius-lg) !important;
+    box-shadow: var(--tk-shadow-sm) !important;
+    backdrop-filter: none !important;
+  }
+
+  html body.tk-calculator .category-panel::before,
+  html body.tk-calculator .meta::before,
+  html body.tk-calculator .auction::before { display: none !important; }
+
+  html body.tk-calculator .setup-grid { gap: 16px !important; margin-bottom: 8px; }
+  html body.tk-calculator .meta,
+  html body.tk-calculator .category-panel { padding: 20px !important; }
+  html body.tk-calculator .auction { padding: 20px !important; margin-top: 16px !important; }
+
+  /* ---------- Naslovi sekcija ---------- */
+
+  html body.tk-calculator .section-kicker,
+  html body.tk-calculator .panel-heading .section-kicker {
+    display: inline-block;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.06em !important;
+    text-transform: uppercase;
+    color: var(--tk-brand) !important;
+    margin-bottom: 4px;
+  }
+
+  html body.tk-calculator .section-heading {
+    margin: 28px 0 12px !important;
+    padding: 0 2px !important;
+    align-items: flex-end !important;
+  }
+
+  html body.tk-calculator .section-heading h2,
+  html body.tk-calculator .panel-heading h2,
+  html body.tk-calculator .category-panel-head h2,
+  html body.tk-calculator .auction h2,
+  html body.tk-calculator .tenders-panel-head h2 {
+    font-size: 18px !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+  }
+
+  html body.tk-calculator .section-heading h2 { font-size: 20px !important; }
+
+  html body.tk-calculator .section-heading p,
+  html body.tk-calculator .category-panel-head small,
+  html body.tk-calculator .auction-max {
+    color: var(--tk-muted) !important;
+    font-size: 13.5px !important;
+    font-weight: 500;
+  }
+
+  html body.tk-calculator .auction-max strong { color: var(--tk-text) !important; }
+
+  /* ---------- Traka s alatima ---------- */
+
+  html body.tk-calculator .workspace-bar {
+    padding: 10px 12px !important;
+    gap: 10px 14px !important;
+  }
+
+  html body.tk-calculator .workspace-tabs {
+    background: var(--tk-surface-3) !important;
+    border: 0 !important;
+    border-radius: 11px !important;
+    padding: 4px !important;
+    gap: 2px !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .workspace-tab,
+  html body.tk-calculator .workspace-bar .workspace-tender-btn {
+    min-height: 34px !important;
+    padding: 0 14px !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--tk-muted) !important;
+    font-family: var(--tk-font) !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    text-decoration: none !important;
+    transform: none !important;
+  }
+
+  html body.tk-calculator .workspace-tab:hover,
+  html body.tk-calculator .workspace-bar .workspace-tender-btn:hover { color: var(--tk-text) !important; background: var(--tk-surface-2) !important; }
+
+  html body.tk-calculator .workspace-tab.is-active,
+  html body.tk-calculator .workspace-bar .workspace-tender-btn[aria-expanded="true"] {
+    background: var(--tk-surface) !important;
+    color: var(--tk-brand) !important;
+    box-shadow: var(--tk-shadow-sm) !important;
+  }
+
+  html body.tk-calculator .workspace-actions { gap: 8px !important; border-top-color: var(--tk-border) !important; }
+
+  html body.tk-calculator .save-status {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    color: var(--tk-muted) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    padding: 0 4px !important;
+  }
+
+  /* ---------- Dugmad ---------- */
+
+  html body.tk-calculator .app button,
+  html body.tk-calculator .import-dialog button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px !important;
+    border: 1px solid var(--tk-border-strong) !important;
+    border-radius: 10px !important;
+    background: var(--tk-surface) !important;
+    background-image: none !important;
+    color: var(--tk-text) !important;
+    font-family: var(--tk-font) !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+    line-height: 1.2;
+    box-shadow: var(--tk-shadow-sm) !important;
+    transform: none !important;
+    filter: none !important;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  html body.tk-calculator .app button:hover,
+  html body.tk-calculator .import-dialog button:hover {
+    background: var(--tk-surface-2) !important;
+    border-color: var(--tk-muted) !important;
+  }
+
+  html body.tk-calculator .app button:focus-visible,
+  html body.tk-calculator .import-dialog button:focus-visible {
+    outline: none !important;
+    box-shadow: 0 0 0 3px var(--tk-brand-ring) !important;
+  }
+
+  html body.tk-calculator .app button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  /* Glavne akcije */
+  html body.tk-calculator #saveTenderBtn,
+  html body.tk-calculator #addCategoryBtn,
+  html body.tk-calculator #newTenderBtn,
+  html body.tk-calculator .import-dialog .primary-action,
+  html body.tk-calculator #confirmImportBtn {
+    background: var(--tk-brand) !important;
+    border-color: var(--tk-brand) !important;
+    color: #ffffff !important;
+  }
+
+  html body.tk-calculator #saveTenderBtn:hover,
+  html body.tk-calculator #addCategoryBtn:hover,
+  html body.tk-calculator #newTenderBtn:hover,
+  html body.tk-calculator #confirmImportBtn:hover {
+    background: var(--tk-brand-strong) !important;
+    border-color: var(--tk-brand-strong) !important;
+  }
+
+  html body.tk-calculator.theme-dark #saveTenderBtn,
+  html body.tk-calculator.theme-dark #addCategoryBtn,
+  html body.tk-calculator.theme-dark #newTenderBtn,
+  html body.tk-calculator.theme-dark #confirmImportBtn { color: #061523 !important; }
+
+  /* Brisanje */
+  html body.tk-calculator [data-action="remove-scenario"],
+  html body.tk-calculator [data-action="remove-category-scenario"],
+  html body.tk-calculator [data-action="delete-tender"],
+  html body.tk-calculator [data-action="remove-row"],
+  html body.tk-calculator .category-delete-btn {
+    color: var(--tk-danger) !important;
+  }
+
+  html body.tk-calculator [data-action="remove-scenario"]:hover,
+  html body.tk-calculator [data-action="remove-category-scenario"]:hover,
+  html body.tk-calculator [data-action="delete-tender"]:hover,
+  html body.tk-calculator [data-action="remove-row"]:hover {
+    background: var(--tk-danger-soft) !important;
+    border-color: var(--tk-danger) !important;
+  }
+
+  /* Dugmad za dodavanje (scenariji, stavke) */
+  html body.tk-calculator #addReductionScenarioBtn,
+  html body.tk-calculator #addCategoryReductionScenarioBtn,
+  html body.tk-calculator [data-action="add-in-category"] {
+    color: var(--tk-brand) !important;
+    border-style: dashed !important;
+    box-shadow: none !important;
+  }
+
+  /* Prikaz: aktivni prekidači */
+  html body.tk-calculator .table-view-actions button[aria-pressed="true"] {
+    background: var(--tk-brand-soft) !important;
+    border-color: var(--tk-brand) !important;
+    color: var(--tk-brand) !important;
+  }
+
+  /* ---------- Polja ---------- */
+
+  html body.tk-calculator .app input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  html body.tk-calculator .app textarea,
+  html body.tk-calculator .app select,
+  html body.tk-calculator .import-dialog input:not([type="checkbox"]):not([type="radio"]),
+  html body.tk-calculator .import-dialog textarea {
+    border: 1px solid var(--tk-border-strong) !important;
+    border-radius: 10px !important;
+    background: var(--tk-surface) !important;
+    background-image: none !important;
+    color: var(--tk-text) !important;
+    font-family: var(--tk-font) !important;
+    font-weight: 500;
+    box-shadow: none !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  html body.tk-calculator .app input::placeholder,
+  html body.tk-calculator .app textarea::placeholder { color: var(--tk-muted) !important; opacity: 0.8; }
+
+  html body.tk-calculator .app input:focus,
+  html body.tk-calculator .app textarea:focus,
+  html body.tk-calculator .app select:focus,
+  html body.tk-calculator .import-dialog input:focus,
+  html body.tk-calculator .import-dialog textarea:focus {
+    outline: none !important;
+    border-color: var(--tk-brand) !important;
+    box-shadow: 0 0 0 3px var(--tk-brand-ring) !important;
+  }
+
+  html body.tk-calculator .meta label,
+  html body.tk-calculator .table-controls label > span,
+  html body.tk-calculator .table-search span,
+  html body.tk-calculator .table-filter span {
+    color: var(--tk-text-2) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+  }
+
+  html body.tk-calculator .meta label { display: flex; flex-direction: column; gap: 6px; }
+
+  /* ---------- Kategorije (čipovi) ---------- */
+
+  html body.tk-calculator .category-chip {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px 3px 12px !important;
+    border: 1px solid var(--tk-border) !important;
+    border-radius: 999px !important;
+    background: var(--tk-brand-soft) !important;
+    color: var(--tk-brand) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .category-chip .category-delete-btn {
+    min-height: 24px !important;
+    padding: 0 8px !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 12px !important;
+  }
+
+  html body.tk-calculator .category-chip .category-delete-btn:hover { background: var(--tk-danger-soft) !important; }
+
+  /* ---------- Kontrole tabele ---------- */
+
+  html body.tk-calculator .table-controls { padding: 14px 16px !important; gap: 10px 12px !important; }
+
+  html body.tk-calculator .row-quality-summary {
+    background: var(--tk-surface-3) !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    color: var(--tk-text-2) !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    padding: 6px 12px !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .row-quality-summary.has-warnings { background: var(--tk-warning-soft) !important; color: var(--tk-warning) !important; }
+
+  /* ---------- Radna tabela ---------- */
+
+  html body.tk-calculator .calc-table-wrap { padding: 0 !important; overflow: auto !important; }
+
+  html body.tk-calculator #calcTable { border: 0 !important; border-collapse: separate !important; border-spacing: 0 !important; }
+
+  html body.tk-calculator #calcTable th,
+  html body.tk-calculator #calcTable td {
+    border: 0 !important;
+    border-bottom: 1px solid var(--tk-border) !important;
+    border-right: 1px solid var(--tk-border) !important;
+    color: var(--tk-text) !important;
+    background-image: none !important;
+  }
+
+  html body.tk-calculator #calcTable th:last-child,
+  html body.tk-calculator #calcTable td:last-child { border-right: 0 !important; }
+
+  html body.tk-calculator #calcTable thead th {
+    background: var(--tk-surface-2) !important;
+    color: var(--tk-muted) !important;
+    font-family: var(--tk-font) !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator #calcTable thead tr.spec-title th {
+    background: var(--tk-surface) !important;
+    color: var(--tk-brand) !important;
+    font-family: var(--tk-font-head) !important;
+    font-size: 13px !important;
+    letter-spacing: 0.08em !important;
+    text-align: left !important;
+    padding: 12px 16px !important;
+  }
+
+  html body.tk-calculator #calcTable thead .calc-header-input {
+    background: var(--tk-surface) !important;
+    color: var(--tk-text-2) !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    text-align: center;
+  }
+
+  html body.tk-calculator #calcTable tbody td { background: var(--tk-surface) !important; }
+
+  html body.tk-calculator #calcTable tbody tr:hover > td { background: var(--tk-surface-2) !important; }
+
+  /* Sticky kolone (R.br., Opis) i parni redovi: stari styles.css forsira bijelu/svijetlu pozadinu */
+  html body.tk-calculator #calcTable tbody tr[data-row-id]:nth-child(n) > td:nth-child(n) { background: var(--tk-surface) !important; }
+  html body.tk-calculator #calcTable tbody tr[data-row-id]:nth-child(n):hover > td:nth-child(n) { background: var(--tk-surface-2) !important; }
+  html body.tk-calculator #calcTable tbody tr[data-row-id]:nth-child(n) > td:nth-child(2) { box-shadow: 6px 0 10px -6px rgba(0, 0, 0, 0.18) !important; }
+  html body.tk-calculator #calcTable thead tr:not(.spec-title):nth-child(n) th:nth-child(n) { background: var(--tk-surface-2) !important; color: var(--tk-muted) !important; border-color: var(--tk-border) !important; }
+
+  /* Tamni rezim: pastelne marze (+20/30/40/50%) kao prigusene nijanse */
+  html body.tk-calculator.theme-dark .material-entry > :nth-child(3),
+  html body.tk-calculator.theme-dark .material-entry-head > :nth-child(3),
+  html body.tk-calculator.theme-dark .material-entry-total > :nth-child(3) { background: rgba(244, 114, 94, 0.16) !important; color: #ffb4a6 !important; }
+  html body.tk-calculator.theme-dark .material-entry > :nth-child(4),
+  html body.tk-calculator.theme-dark .material-entry-head > :nth-child(4),
+  html body.tk-calculator.theme-dark .material-entry-total > :nth-child(4) { background: rgba(234, 179, 8, 0.16) !important; color: #fcd979 !important; }
+  html body.tk-calculator.theme-dark .material-entry > :nth-child(5),
+  html body.tk-calculator.theme-dark .material-entry-head > :nth-child(5),
+  html body.tk-calculator.theme-dark .material-entry-total > :nth-child(5) { background: rgba(96, 165, 250, 0.16) !important; color: #a9cdfb !important; }
+  html body.tk-calculator.theme-dark .material-entry > :nth-child(6),
+  html body.tk-calculator.theme-dark .material-entry-head > :nth-child(6),
+  html body.tk-calculator.theme-dark .material-entry-total > :nth-child(6) { background: rgba(74, 222, 128, 0.14) !important; color: #9ee8b8 !important; }
+
+  /* Naslov kategorije */
+  html body.tk-calculator #calcTable tr.category-title-row td {
+    background: var(--tk-surface-3) !important;
+    color: var(--tk-text) !important;
+    font-family: var(--tk-font-head) !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em !important;
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+  }
+
+  html body.tk-calculator .category-title-content { gap: 10px !important; }
+
+  html body.tk-calculator .category-toggle-btn {
+    min-height: 28px !important;
+    width: 28px !important;
+    padding: 0 !important;
+    border-radius: 8px !important;
+    font-size: 15px !important;
+  }
+
+  /* Međuzbir kategorije */
+  html body.tk-calculator #calcTable tr.category-subtotal-row td {
+    background: var(--tk-brand-soft) !important;
+    color: var(--tk-text) !important;
+    font-weight: 800 !important;
+    border-bottom: 2px solid var(--tk-border-strong) !important;
+  }
+
+  html body.tk-calculator #calcTable tr.category-subtotal-row td:first-child {
+    font-size: 12px !important;
+    letter-spacing: 0.06em !important;
+    color: var(--tk-brand) !important;
+  }
+
+  html body.tk-calculator #calcTable td.row-net,
+  html body.tk-calculator #calcTable td.row-alt-total,
+  html body.tk-calculator #calcTable td.category-subtotal-net,
+  html body.tk-calculator #calcTable td.category-subtotal-alt {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700 !important;
+    text-align: right !important;
+    white-space: nowrap;
+  }
+
+  /* Polja u tabeli: kompaktnija */
+  html body.tk-calculator #calcTable td input:not([type="checkbox"]),
+  html body.tk-calculator #calcTable td textarea {
+    border-radius: 8px !important;
+    font-size: 13.5px !important;
+  }
+
+  /* Status reda */
+  html body.tk-calculator .row-status-badge {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding: 2px 8px !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    background: var(--tk-surface-3) !important;
+    color: var(--tk-muted) !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .row-status-badge.is-complete { background: var(--tk-success-soft) !important; color: var(--tk-success) !important; }
+  html body.tk-calculator .row-status-badge.is-warning { background: var(--tk-warning-soft) !important; color: var(--tk-warning) !important; }
+
+  html body.tk-calculator #calcTable tr.is-incomplete > td:first-child { box-shadow: inset 3px 0 0 var(--tk-warning) !important; }
+
+  /* Materijali po stavci */
+  html body.tk-calculator .materials-cell-box {
+    border: 1px solid var(--tk-border) !important;
+    border-radius: 12px !important;
+    background: var(--tk-surface-2) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .material-entry-head {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .material-entry-head > span {
+    color: var(--tk-muted) !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  html body.tk-calculator .material-entry-total {
+    background: var(--tk-surface) !important;
+    border: 1px solid var(--tk-border) !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .material-entry button {
+    min-height: 30px !important;
+    width: 30px;
+    padding: 0 !important;
+    border-radius: 8px !important;
+    font-size: 13px !important;
+  }
+
+  html body.tk-calculator .material-entry button[data-action="remove-material-entry"] { color: var(--tk-danger) !important; }
+  html body.tk-calculator .material-entry button[data-action="add-material-entry"] { color: var(--tk-brand) !important; }
+
+  /* Akcije u redu */
+  html body.tk-calculator .row-actions-wrap { gap: 6px !important; }
+  html body.tk-calculator .row-actions-wrap button { min-height: 30px !important; padding: 0 10px !important; font-size: 12.5px !important; }
+
+  /* ---------- Ukupni iznosi ---------- */
+
+  html body.tk-calculator .summary { gap: 16px !important; }
+
+  html body.tk-calculator .summary .card {
+    display: flex !important;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 0 !important;
+    padding: 18px 20px !important;
+    background: var(--tk-surface) !important;
+    background-image: none !important;
+    border: 1px solid var(--tk-border) !important;
+    border-left: 1px solid var(--tk-border) !important;
+    border-radius: var(--tk-radius-lg) !important;
+    box-shadow: var(--tk-shadow-sm) !important;
+  }
+
+  html body.tk-calculator .summary .card::before,
+  html body.tk-calculator .summary .card::after { display: none !important; }
+
+  html body.tk-calculator .summary .card span {
+    color: var(--tk-muted) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+  }
+
+  html body.tk-calculator .summary .card strong {
+    color: var(--tk-text) !important;
+    font-family: var(--tk-font-head) !important;
+    font-size: 24px !important;
+    font-weight: 700 !important;
+    text-align: left !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html body.tk-calculator .summary .card.total {
+    background: linear-gradient(135deg, #1570c0 0%, #0d4f8a 100%) !important;
+    border-color: transparent !important;
+  }
+
+  html body.tk-calculator .summary .card.total span { color: #cfe2f3 !important; }
+  html body.tk-calculator .summary .card.total strong { color: #ffffff !important; }
+
+  /* Alternativne cijene: tri kolone kartica, mirnije */
+  html body.tk-calculator .alt-summary-grid {
+    padding: 16px !important;
+    margin-top: 16px !important;
+    gap: 12px !important;
+  }
+
+  html body.tk-calculator .alt-summary-row { gap: 0 !important; }
+
+  html body.tk-calculator .alt-summary-grid .alt-card {
+    padding: 12px 14px !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--tk-border) !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    flex-direction: row !important;
+    align-items: center;
+  }
+
+  html body.tk-calculator .alt-summary-grid .alt-card:last-child { border-bottom: 0 !important; }
+  html body.tk-calculator .alt-summary-grid .alt-card strong { font-size: 15px !important; text-align: right !important; font-family: var(--tk-font) !important; }
+
+  html body.tk-calculator .alt-summary-row {
+    border: 1px solid var(--tk-border) !important;
+    border-radius: var(--tk-radius) !important;
+    background: var(--tk-surface-2) !important;
+    overflow: hidden;
+  }
+
+  /* ---------- Scenariji (tabele) ---------- */
+
+  html body.tk-calculator .group-table {
+    border: 1px solid var(--tk-border) !important;
+    border-radius: var(--tk-radius) !important;
+    overflow: auto !important;
+    background: var(--tk-surface) !important;
+    box-shadow: none !important;
+    margin-top: 12px !important;
+  }
+
+  html body.tk-calculator .group-table table { border: 0 !important; min-width: 0 !important; border-collapse: collapse !important; }
+
+  html body.tk-calculator .group-table th,
+  html body.tk-calculator .group-table td {
+    border: 0 !important;
+    border-bottom: 1px solid var(--tk-border) !important;
+    background: var(--tk-surface) !important;
+    color: var(--tk-text) !important;
+    padding: 10px 14px !important;
+  }
+
+  html body.tk-calculator .group-table tr:last-child td { border-bottom: 0 !important; }
+
+  html body.tk-calculator .group-table th {
+    background: var(--tk-surface-2) !important;
+    color: var(--tk-muted) !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.05em !important;
+    position: static !important;
+  }
+
+  html body.tk-calculator .group-table td:nth-last-child(2) { font-weight: 700; font-variant-numeric: tabular-nums; }
+  html body.tk-calculator .auction-actions { margin-top: 12px !important; }
+
+  /* ---------- Lista tendera ---------- */
+
+  html body.tk-calculator .tenders-panel { padding: 16px !important; margin-bottom: 16px !important; }
+  html body.tk-calculator .tenders-panel-head { margin-bottom: 12px !important; }
+  html body.tk-calculator .tenders-list { gap: 8px !important; }
+
+  html body.tk-calculator .tender-row {
+    padding: 12px 14px !important;
+    border: 1px solid var(--tk-border) !important;
+    border-radius: var(--tk-radius) !important;
+    background: var(--tk-surface) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .tender-row.active {
+    border-color: var(--tk-brand) !important;
+    background: var(--tk-brand-soft) !important;
+  }
+
+  html body.tk-calculator .tender-meta strong { color: var(--tk-text) !important; font-weight: 700 !important; }
+  html body.tk-calculator .tender-meta small { color: var(--tk-muted) !important; }
+  html body.tk-calculator .tender-actions button { min-height: 32px !important; padding: 0 12px !important; font-size: 13px !important; }
+
+  /* ---------- Dijalog za uvoz ---------- */
+
+  html body.tk-calculator .import-dialog {
+    border: 1px solid var(--tk-border) !important;
+    border-radius: var(--tk-radius-lg) !important;
+    background: var(--tk-surface) !important;
+    color: var(--tk-text) !important;
+    box-shadow: var(--tk-shadow-lg) !important;
+    font-family: var(--tk-font);
+  }
+
+  html body.tk-calculator .import-dialog::backdrop { background: rgba(8, 15, 24, 0.5); backdrop-filter: blur(2px); }
+
+  html body.tk-calculator .import-dialog-card { background: var(--tk-surface) !important; }
+
+  html body.tk-calculator .import-steps span {
+    border-radius: 999px !important;
+    border: 1px solid var(--tk-border) !important;
+    background: var(--tk-surface-2) !important;
+    color: var(--tk-muted) !important;
+    font-weight: 700;
+  }
+
+  html body.tk-calculator .import-steps .is-complete { background: var(--tk-success-soft) !important; color: var(--tk-success) !important; border-color: transparent !important; }
+  html body.tk-calculator .import-steps .is-active { background: var(--tk-brand-soft) !important; color: var(--tk-brand) !important; border-color: transparent !important; }
+
+  html body.tk-calculator .import-summary,
+  html body.tk-calculator .import-summary-stat,
+  html body.tk-calculator .import-mode label {
+    background: var(--tk-surface-2) !important;
+    border: 1px solid var(--tk-border) !important;
+    border-radius: var(--tk-radius) !important;
+    color: var(--tk-text) !important;
+    box-shadow: none !important;
+  }
+
+  html body.tk-calculator .import-summary-stat strong { color: var(--tk-text) !important; }
+  html body.tk-calculator .import-preview-table th { background: var(--tk-surface-2) !important; color: var(--tk-muted) !important; position: static !important; }
+  html body.tk-calculator .import-preview-table td { background: var(--tk-surface) !important; border-color: var(--tk-border) !important; }
+  html body.tk-calculator .import-preview-table { min-width: 0 !important; }
+
+  /* ---------- Ekran učitavanja ---------- */
+
+  html body.tk-calculator .app-loading-screen { background: var(--tk-bg) !important; }
+  html body.tk-calculator .app-loading-card {
+    background: var(--tk-surface) !important;
+    border: 1px solid var(--tk-border) !important;
+    border-radius: var(--tk-radius-lg) !important;
+    box-shadow: var(--tk-shadow) !important;
+    color: var(--tk-text) !important;
+    font-family: var(--tk-font);
+  }
+}
+
+/* Traka s akcijama se pri skrolu lijepi ispod gornje navigacije, ne ispod nje */
+@media screen {
+  html body.tk-calculator .app > .workspace-bar { top: calc(var(--tk-nav-h, 60px) + 8px) !important; }
+}
+
+/* Uži ekrani: kartice s iznosima jedna ispod druge */
+@media screen and (max-width: 900px) {
+  html body.tk-calculator .app { padding: 16px 12px 56px !important; }
+  html body.tk-calculator .summary { grid-template-columns: 1fr !important; }
+}
+
+/* ==========================================================================
+   Desktop "fit" prikaz: cijela tabela stane u sirinu ekrana, bez horizontalnog skrola
+   ========================================================================== */
+@media screen and (min-width: 1200px) {
+  html body.tk-calculator .app { max-width: none !important; padding-left: 20px !important; padding-right: 20px !important; }
+
+  html body.tk-calculator #laptopViewBtn { display: none !important; }
+
+  html body.tk-calculator .calc-table-wrap { overflow-x: visible !important; scroll-padding-left: 0 !important; }
+
+  html body.tk-calculator #calcTable,
+  html body.tk-calculator.laptop-view #calcTable,
+  html body.tk-calculator.table-compact #calcTable {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
+    zoom: 1 !important;
+  }
+
+  html body.tk-calculator #calcTable colgroup col:nth-child(1)  { width: 4.8% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(2)  { width: 10.5% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(3)  { width: 5% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(4)  { width: 18.5% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(5)  { width: 4.2% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(6)  { width: 4.0% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(7)  { width: 5.5% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(8)  { width: 5.8% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(9),
+  html body.tk-calculator #calcTable colgroup col:nth-child(11),
+  html body.tk-calculator #calcTable colgroup col:nth-child(13) { width: 5.2% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(10),
+  html body.tk-calculator #calcTable colgroup col:nth-child(12),
+  html body.tk-calculator #calcTable colgroup col:nth-child(14) { width: 5.0% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(15) { width: 5% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(16) { width: 6.1% !important; }
+
+  /* Bez sticky kolona: nema vise horizontalnog skrola */
+  html body.tk-calculator #calcTable thead tr th,
+  html body.tk-calculator #calcTable tbody tr[data-row-id] td {
+    position: static !important;
+    left: auto !important;
+  }
+  html body.tk-calculator #calcTable tbody tr[data-row-id]:nth-child(n) > td:nth-child(2) { box-shadow: none !important; }
+
+  html body.tk-calculator #calcTable th,
+  html body.tk-calculator #calcTable td {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 6px 5px !important;
+    font-size: 12px !important;
+    overflow-wrap: anywhere;
+  }
+
+  html body.tk-calculator #calcTable thead tr:not(.spec-title) th {
+    font-size: 9.5px !important;
+    letter-spacing: 0 !important;
+    overflow-wrap: normal !important;
+    hyphens: manual;
+    line-height: 1.25 !important;
+    white-space: normal !important;
+    padding: 8px 4px !important;
+  }
+
+  html body.tk-calculator #calcTable thead .calc-header-input {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 2px !important;
+    border: 1px dashed transparent !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    color: var(--tk-muted) !important;
+    font: inherit !important;
+    font-size: 10.5px !important;
+    line-height: 1.25 !important;
+    text-align: center !important;
+    text-transform: uppercase;
+    resize: none !important;
+    overflow: hidden !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    height: 3.8em !important;
+    font-size: 9.5px !important;
+    letter-spacing: 0 !important;
+  }
+  html body.tk-calculator #calcTable thead .calc-header-input:hover,
+  html body.tk-calculator #calcTable thead .calc-header-input:focus { border-color: var(--tk-border-strong, var(--tk-border)) !important; background: var(--tk-surface) !important; outline: none; }
+
+  html body.tk-calculator #calcTable td input:not([type="checkbox"]),
+  html body.tk-calculator #calcTable td textarea {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 5px 6px !important;
+    font-size: 12px !important;
+  }
+
+  html body.tk-calculator #calcTable td.row-num input { text-align: center; padding: 5px 2px !important; }
+  html body.tk-calculator #calcTable .row-status-badge { font-size: 9px !important; letter-spacing: 0 !important; padding: 1px 3px !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  html body.tk-calculator #calcTable td.row-net,
+  html body.tk-calculator #calcTable td.row-alt-total,
+  html body.tk-calculator #calcTable td.category-subtotal-net,
+  html body.tk-calculator #calcTable td.category-subtotal-alt {
+    font-size: 11px !important;
+    letter-spacing: -0.01em;
+    white-space: normal !important;
+    overflow-wrap: normal;
+    word-break: normal;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Akcije: dugmad jedno ispod drugog, puna sirina kolone */
+  html body.tk-calculator #calcTable .row-actions-wrap { display: flex !important; flex-direction: column !important; gap: 4px !important; }
+  html body.tk-calculator #calcTable td.row-actions button,
+  html body.tk-calculator #calcTable tr.category-title-row > td:last-child button {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 4px 2px !important;
+    font-size: 11px !important;
+    white-space: normal !important;
+    line-height: 1.2 !important;
+  }
+
+  /* Materijal: dva reda (naziv / cijena / X, pa marze +20..+50%) */
+  html body.tk-calculator #calcTable .materials-cell-box { padding: 6px !important; min-width: 0 !important; }
+  html body.tk-calculator #calcTable .material-entry {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) 26px !important;
+    grid-auto-rows: auto;
+    gap: 3px !important;
+    min-width: 0 !important;
+    padding: 4px !important;
+  }
+  html body.tk-calculator #calcTable .material-entry > * { min-width: 0 !important; width: auto !important; margin: 0 !important; }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(1) { grid-column: 1 / 3; grid-row: 1; }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(2) { grid-column: 3 / 5; grid-row: 1; }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(3) { grid-column: 1; grid-row: 2; }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(4) { grid-column: 2; grid-row: 2; }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(5) { grid-column: 3; grid-row: 2; }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(6) { grid-column: 4; grid-row: 2; }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(7) { grid-column: 5; grid-row: 1; }
+  html body.tk-calculator #calcTable .material-entry > span,
+  html body.tk-calculator #calcTable .material-entry > strong {
+    min-height: 0 !important;
+    padding: 3px 2px !important;
+    font-size: 10.5px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center !important;
+    justify-content: center !important;
+  }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(1):is(span, strong),
+  html body.tk-calculator #calcTable .material-entry > :nth-child(2):is(span, strong) { text-align: left !important; justify-content: flex-start !important; }
+  html body.tk-calculator #calcTable .material-entry-total > :nth-child(2) { text-align: right !important; justify-content: flex-end !important; }
+  html body.tk-calculator #calcTable .material-entry input { padding: 4px 6px !important; font-size: 11.5px !important; height: auto !important; }
+  html body.tk-calculator #calcTable .material-entry button { width: 26px !important; height: 26px !important; padding: 0 !important; font-size: 11px !important; }
+  html body.tk-calculator #calcTable .material-entry-head > :nth-child(7) { font-size: 0 !important; }
+
+  html body.tk-calculator #calcTable td input,
+  html body.tk-calculator #calcTable td textarea,
+  html body.tk-calculator #calcTable td button { overflow-wrap: normal !important; word-break: normal !important; }
+
+  /* Redovi "Ukupno" po kategoriji: sve celije iste pozadine (i u tamnom rezimu) */
+  html body.tk-calculator #calcTable tbody tr.category-subtotal-row:nth-child(n) > td:nth-child(n) { background: var(--tk-brand-soft, var(--tk-surface-2)) !important; }
+}
+
+/* Manji desktop (1200-1439px): gusci raspored da sve stane */
+@media screen and (min-width: 1200px) and (max-width: 1439px) {
+  html body.tk-calculator .app { padding-left: 12px !important; padding-right: 12px !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(1)  { width: 4.8% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(2)  { width: 9.8% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(3)  { width: 4.6% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(4)  { width: 18.8% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(5)  { width: 4.3% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(6)  { width: 4.3% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(7)  { width: 5% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(8)  { width: 6% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(9),
+  html body.tk-calculator #calcTable colgroup col:nth-child(11),
+  html body.tk-calculator #calcTable colgroup col:nth-child(13) { width: 4.9% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(10),
+  html body.tk-calculator #calcTable colgroup col:nth-child(12),
+  html body.tk-calculator #calcTable colgroup col:nth-child(14) { width: 5.2% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(15) { width: 4.3% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(16) { width: 6% !important; }
+
+  html body.tk-calculator #calcTable th,
+  html body.tk-calculator #calcTable td { padding: 5px 3px !important; }
+  html body.tk-calculator #calcTable td input:not([type="checkbox"]),
+  html body.tk-calculator #calcTable td textarea { padding: 5px 4px !important; font-size: 11.5px !important; }
+  html body.tk-calculator #calcTable td.row-net,
+  html body.tk-calculator #calcTable td.row-alt-total,
+  html body.tk-calculator #calcTable td.category-subtotal-net,
+  html body.tk-calculator #calcTable td.category-subtotal-alt { font-size: 10px !important; letter-spacing: -0.02em !important; }
+  html body.tk-calculator #calcTable td.row-actions button { font-size: 10.5px !important; }
+  html body.tk-calculator #calcTable .materials-cell-box { padding: 4px !important; }
+  html body.tk-calculator #calcTable .material-entry { gap: 2px !important; padding: 3px !important; grid-template-columns: repeat(4, minmax(0, 1fr)) 24px !important; }
+  html body.tk-calculator #calcTable .material-entry > span,
+  html body.tk-calculator #calcTable .material-entry > strong { font-size: 9.5px !important; padding: 3px 1px !important; letter-spacing: -0.02em; }
+  html body.tk-calculator #calcTable .material-entry button { width: 24px !important; height: 24px !important; }
+  html body.tk-calculator #calcTable thead .calc-header-input { font-size: 8.5px !important; padding: 2px 0 !important; }
+  html body.tk-calculator #calcTable thead tr:not(.spec-title) th { font-size: 9px !important; letter-spacing: 0 !important; }
+}
+
+/* Siroki ekrani (2200px+): izgled kao prije (materijal u jednom redu, normalna slova),
+   sa istim proporcijama kolona, ali tabela i dalje staje u sirinu bez skrola. */
+@media screen and (min-width: 2200px) {
+  html body.tk-calculator .app { padding-left: 24px !important; padding-right: 24px !important; }
+
+  /* Tabela ide preko cijele sirine, a ostali dijelovi stranice ostaju sirine kao na laptopu */
+  html body.tk-calculator .app > :is(section, div, header):not(.calc-table-wrap) {
+    width: 100% !important;
+    max-width: 1720px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    box-sizing: border-box;
+  }
+
+  html body.tk-calculator #calcTable colgroup col:nth-child(1)  { width: 3.4% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(2)  { width: 10.5% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(3)  { width: 8.3% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(4)  { width: 22.4% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(5)  { width: 3.55% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(6)  { width: 4.1% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(7)  { width: 4.7% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(8)  { width: 4.7% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(9),
+  html body.tk-calculator #calcTable colgroup col:nth-child(11),
+  html body.tk-calculator #calcTable colgroup col:nth-child(13),
+  html body.tk-calculator #calcTable colgroup col:nth-child(10),
+  html body.tk-calculator #calcTable colgroup col:nth-child(12),
+  html body.tk-calculator #calcTable colgroup col:nth-child(14) { width: 4.4% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(15) { width: 6.7% !important; }
+  html body.tk-calculator #calcTable colgroup col:nth-child(16) { width: 5.2% !important; }
+
+  html body.tk-calculator #calcTable th,
+  html body.tk-calculator #calcTable td { padding: 8px 7px !important; font-size: 13px !important; }
+  html body.tk-calculator #calcTable thead tr:not(.spec-title) th { font-size: 11.5px !important; letter-spacing: 0.04em !important; padding: 10px 6px !important; }
+  html body.tk-calculator #calcTable thead .calc-header-input { font-size: 11px !important; height: 2.7em !important; letter-spacing: 0.03em !important; }
+  html body.tk-calculator #calcTable td input:not([type="checkbox"]),
+  html body.tk-calculator #calcTable td textarea { padding: 7px 9px !important; font-size: 13px !important; }
+  html body.tk-calculator #calcTable td.row-net,
+  html body.tk-calculator #calcTable td.row-alt-total,
+  html body.tk-calculator #calcTable td.category-subtotal-net,
+  html body.tk-calculator #calcTable td.category-subtotal-alt { font-size: 12.5px !important; letter-spacing: 0 !important; }
+  html body.tk-calculator #calcTable .row-status-badge { font-size: 10.5px !important; padding: 2px 6px !important; }
+  html body.tk-calculator #calcTable td.row-actions button { font-size: 12px !important; padding: 5px 6px !important; }
+
+  /* Materijal: sve u jednom redu, kao prije */
+  html body.tk-calculator #calcTable .materials-cell-box { padding: 8px !important; }
+  html body.tk-calculator #calcTable .material-entry {
+    grid-template-columns: minmax(105px, 1.25fr) minmax(72px, 0.7fr) repeat(4, minmax(55px, 0.65fr)) 34px !important;
+    gap: 5px !important;
+    padding: 5px !important;
+  }
+  html body.tk-calculator #calcTable .material-entry > :nth-child(n) { grid-column: auto !important; grid-row: auto !important; }
+  html body.tk-calculator #calcTable .material-entry > span,
+  html body.tk-calculator #calcTable .material-entry > strong { font-size: 11.5px !important; padding: 5px 3px !important; letter-spacing: 0 !important; }
+  html body.tk-calculator #calcTable .material-entry input { padding: 6px 8px !important; font-size: 12.5px !important; }
+  html body.tk-calculator #calcTable .material-entry button { width: 30px !important; height: 30px !important; font-size: 12px !important; }
+  html body.tk-calculator #calcTable .material-entry-head > :nth-child(7) { font-size: 10.5px !important; }
+}

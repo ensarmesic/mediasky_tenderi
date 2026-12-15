@@ -14,6 +14,7 @@ class TenderQuestion extends Model
 
     protected $casts = [
         'input_tokens' => 'integer',
+        'cost_usd' => 'float',
         'output_tokens' => 'integer',
     ];
 
