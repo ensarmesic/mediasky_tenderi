@@ -312,6 +312,17 @@
     }
   }
 
+  /** Mijenja i pamti temu (koristi i stranica Nalog). */
+  function setTheme(dark) {
+    try {
+      localStorage.setItem(THEME_KEY, dark ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+    applyTheme(dark);
+    document.dispatchEvent(new CustomEvent("tk:theme", { detail: { dark } }));
+  }
+
   function storedTheme() {
     try {
       return localStorage.getItem(THEME_KEY) === "1";
@@ -347,13 +358,7 @@
 
     applyTheme(storedTheme());
     document.getElementById("tkThemeBtn").addEventListener("click", () => {
-      const dark = !document.body.classList.contains("theme-dark");
-      try {
-        localStorage.setItem(THEME_KEY, dark ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      applyTheme(dark);
+      setTheme(!document.body.classList.contains("theme-dark"));
     });
 
     document.getElementById("tkLogoutBtn").addEventListener("click", async (event) => {
@@ -382,15 +387,22 @@
     return mePromise;
   }
 
+  /** Inicijali za avatar: "Amar Hodžić" -> "AH", "admin" -> "AD". */
+  function initials(value) {
+    const parts = String(value || "?").trim().split(/\s+/).filter(Boolean);
+    const text = parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : (parts[0] || "?").slice(0, 2);
+    return text.toUpperCase();
+  }
+
   function fillUser() {
     me()
       .then((user) => {
         const name = document.getElementById("tkUserName");
         const role = document.getElementById("tkUserRole");
         const avatar = document.getElementById("tkAvatar");
-        if (name) name.textContent = user.username || "";
+        if (name) name.textContent = user.name || user.username || "";
         if (role) role.textContent = user.is_admin ? "Administrator" : "Korisnik";
-        if (avatar) avatar.textContent = String(user.username || "?").slice(0, 2);
+        if (avatar) avatar.textContent = initials(user.name || user.username);
       })
       .catch(() => {});
   }
@@ -432,6 +444,8 @@
     showToast,
     confirmDialog,
     aiNotice,
+    setTheme,
+    initials,
   };
   window.showToast = showToast;
 })();

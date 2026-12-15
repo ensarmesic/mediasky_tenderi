@@ -51,14 +51,21 @@
       const type = key.includes("email") ? "email" : ["employees_count", "default_payment_days"].includes(key) ? "number" : "text";
       return `<div class="tk-field${WIDE.has(key) ? " tk-span-2" : ""}"><label class="tk-label" for="f-${key}">${label}</label><input id="f-${key}" name="${key}" type="${type}" value="${escapeHtml(value ?? "")}"${type === "number" ? ' min="0"' : ""} /></div>`;
     };
+    const keys = Object.keys(state.fields).filter((k) => k !== "in_vat_system");
+    const filled = keys.filter((k) => String(state.profile[k] ?? "").trim() !== "").length;
+    const percent = keys.length ? Math.round((filled / keys.length) * 100) : 0;
     panels.profil.innerHTML = `
       ${missing.length ? `<div class="tk-alert tk-alert-warning" style="margin-bottom:16px">${ICONS.alert}<div><strong>Za obrasce nedostaje još:</strong>${missing.map((k) => escapeHtml(state.fields[k] || k)).join(", ")}</div></div>` : ""}
       <form class="tk-card" id="profileForm">
         <div class="tk-card-body tk-form-grid">
           ${GROUPS.map(([title, keys]) => `<div class="tk-fieldset-title">${escapeHtml(title)}</div>${keys.map(input).join("")}`).join("")}
         </div>
-        <div class="tk-dialog-actions" style="border-radius:0 0 var(--tk-radius-lg) var(--tk-radius-lg)">
-          <span class="tk-small tk-muted" style="margin-right:auto;align-self:center">Podaci se koriste u svim obrascima (izjave, obrazac za ponudu, obrazac za cijenu).</span>
+        <div class="tk-dialog-actions tk-sticky-actions">
+          <div class="tk-fill-status" title="Popunjena polja podataka firme">
+            <div class="tk-progress" style="width:120px"><span style="width:${percent}%"></span></div>
+            <span class="tk-small"><strong>${filled}/${keys.length}</strong> polja popunjeno</span>
+          </div>
+          <span class="tk-small tk-muted tk-fill-note">Podaci se koriste u svim obrascima (izjave, obrazac za ponudu, obrazac za cijenu).</span>
           <button type="submit" class="tk-btn tk-btn-primary">Sačuvaj podatke</button>
         </div>
       </form>`;

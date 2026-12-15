@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\TenderQuestion;
+use App\Services\TenderAi\AiUsage;
 use App\Services\TenderAi\TenderAiClient;
 use App\Services\TenderAi\TenderAiException;
 use Illuminate\Bus\Queueable;
@@ -47,6 +48,7 @@ class AnswerTenderQuestionJob implements ShouldQueue
 
         try {
             $result = $ai->answer($question->analysis, $question, $history);
+            AiUsage::record($result, 'question', $question->user_id, $question->analysis_id);
             $question->forceFill([
                 'status' => 'completed',
                 'answer' => $result->content,

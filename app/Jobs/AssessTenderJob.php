@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\TenderAnalysis;
 use App\Services\Offers\CompanyContext;
+use App\Services\TenderAi\AiUsage;
 use App\Services\TenderAi\TenderAiClient;
 use App\Services\TenderAi\TenderAiException;
 use Illuminate\Bus\Queueable;
@@ -36,6 +37,7 @@ class AssessTenderJob implements ShouldQueue
 
         try {
             $result = $ai->assess($analysis, CompanyContext::build());
+            AiUsage::record($result, 'assessment', $analysis->user_id, $analysis->id);
             $analysis->forceFill([
                 'assessment' => $result->content,
                 'assessment_status' => 'completed',

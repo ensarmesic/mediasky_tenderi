@@ -208,8 +208,10 @@
       const [label, cls] = STATUS[a.status] || [a.status, ""];
       const sub = [a.contracting_authority, a.procurement_number, isAdmin && a.owner ? `korisnik: ${a.owner}` : ""].filter(Boolean).join(" · ");
       const percent = a.requirements_total ? Math.round((a.requirements_done / a.requirements_total) * 100) : 0;
+      const days = a.submission_deadline ? window.Tk.daysUntil(a.submission_deadline) : null;
+      const deadlineTone = days === null ? "" : days < 0 ? " is-past" : days <= 3 ? " is-urgent" : days <= 7 ? " is-soon" : "";
       const deadline = a.submission_deadline
-        ? `<div class="tk-strong">${escapeHtml(formatDate(a.submission_deadline))}</div><div class="tk-small tk-muted">${escapeHtml(relativeDays(a.submission_deadline))}</div>`
+        ? `<div class="tk-deadline${deadlineTone}"><div class="tk-strong">${escapeHtml(formatDate(a.submission_deadline))}</div><div class="tk-small">${escapeHtml(days !== null && days < 0 ? "rok je istekao" : relativeDays(a.submission_deadline))}</div></div>`
         : '<span class="tk-muted">—</span>';
       const checklist = a.status === "completed" && a.requirements_total
         ? `<div class="tk-mini-progress"><div class="tk-progress"><span style="width:${percent}%"></span></div><span class="tk-small tk-muted">${a.requirements_done}/${a.requirements_total}</span></div>`
@@ -218,7 +220,7 @@
         <td><a href="/analize/${a.id}" class="tk-strong" style="color:var(--tk-text)">${escapeHtml(a.title)}</a><div class="tk-small tk-muted">${escapeHtml(sub || `${a.documents_count} ${window.Tk.plural(a.documents_count, "dokument", "dokumenta", "dokumenata")}`)}</div></td>
         <td class="tk-nowrap">${deadline}</td>
         <td>${checklist}</td>
-        <td><span class="tk-badge ${cls}">${escapeHtml(label)}</span>${a.status === "completed" && PIPELINE[a.pipeline_status] && a.pipeline_status !== "preparing" ? `<div style="margin-top:4px"><span class="tk-badge ${PIPELINE[a.pipeline_status][1]} no-dot">${PIPELINE[a.pipeline_status][0]}</span></div>` : ""}${a.verdict && VERDICT[a.verdict] ? `<div style="margin-top:4px"><span class="tk-badge ${VERDICT[a.verdict][1]} no-dot" title="Claude procjena">${VERDICT[a.verdict][0]}</span></div>` : ""}${a.high_risks ? `<div class="tk-small" style="color:var(--tk-danger);margin-top:4px">${a.high_risks} ${window.Tk.plural(a.high_risks, "visok rizik", "visoka rizika", "visokih rizika")}</div>` : ""}</td>
+        <td><span class="tk-badge ${cls}">${escapeHtml(label)}</span>${a.status === "completed" && PIPELINE[a.pipeline_status] && a.pipeline_status !== "preparing" ? `<div style="margin-top:4px"><span class="tk-badge ${PIPELINE[a.pipeline_status][1]} no-dot">${PIPELINE[a.pipeline_status][0]}</span></div>` : ""}${a.verdict && VERDICT[a.verdict] ? `<div style="margin-top:4px"><span class="tk-badge ${VERDICT[a.verdict][1]} no-dot" title="Claude procjena">${VERDICT[a.verdict][0]}</span></div>` : ""}${a.high_risks ? `<div style="margin-top:4px"><span class="tk-badge tk-badge-danger no-dot tk-nowrap" title="Rizici visoke težine iz analize">${ICONS.alert}${a.high_risks} ${window.Tk.plural(a.high_risks, "visok rizik", "visoka rizika", "visokih rizika")}</span></div>` : ""}</td>
         <td class="tk-num tk-muted tk-small">${escapeHtml(timeAgo(a.created_at))}</td>
       </tr>`;
     }).join("");

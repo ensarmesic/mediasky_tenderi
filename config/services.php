@@ -47,6 +47,12 @@ return [
         'question_effort' => env('ANTHROPIC_QUESTION_EFFORT', 'low'),
         'assessment_effort' => env('ANTHROPIC_ASSESSMENT_EFFORT', 'medium'),
         'draft_effort' => env('ANTHROPIC_DRAFT_EFFORT', 'low'),
+        // Provjera skenirane ponude: skenovi su slike, Sonnet ih čita pouzdano i upola je jeftiniji od Opusa.
+        'offer_check_model' => env('ANTHROPIC_OFFER_CHECK_MODEL', 'claude-sonnet-5-5'),
+        'offer_check_effort' => env('ANTHROPIC_OFFER_CHECK_EFFORT', 'medium'),
+        'offer_check_max_tokens' => (int) env('ANTHROPIC_OFFER_CHECK_MAX_TOKENS', 64000),
+        // Mjesečni AI budžet u USD; kad se dostigne, novi Claude zahtjevi se odbijaju (0 = bez ograničenja).
+        'monthly_budget_usd' => (float) env('ANTHROPIC_MONTHLY_BUDGET_USD', 0),
         'analysis_max_tokens' => (int) env('ANTHROPIC_ANALYSIS_MAX_TOKENS', 64000),
         'question_max_tokens' => (int) env('ANTHROPIC_QUESTION_MAX_TOKENS', 16000),
         // Koliko dugo Anthropic čuva uploadovane dokumente (sekunde, 1h - 90 dana).

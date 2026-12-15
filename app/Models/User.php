@@ -41,5 +41,6 @@ class User extends Authenticatable
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed', 'is_admin' => 'boolean', 'is_active' => 'boolean', 'reminders_enabled' => 'boolean',
+        'last_login_at' => 'datetime', 'previous_login_at' => 'datetime',
     ];
 }

@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\TenderAnalysis;
+use App\Services\TenderAi\AiUsage;
 use App\Services\TenderAi\TenderAiClient;
 use App\Services\TenderAi\TenderAiException;
 use App\Services\TenderAi\TenderAnalysisSchema;
@@ -42,6 +43,7 @@ class AnalyzeTenderJob implements ShouldQueue
 
         try {
             $result = $ai->analyze($analysis);
+            AiUsage::record($result, 'analysis', $analysis->user_id, $analysis->id);
             $data = $result->content;
             $title = trim($data['overview']['title'] ?? '');
 

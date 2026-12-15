@@ -303,4 +303,46 @@ class ClaudeTenderAiClientTest extends TestCase
         $this->assertEqualsWithDelta(ClaudePricing::cost('claude-opus-5-5', 120, 77, 30, 0), $result->costUsd, 0.000001);
         $this->assertGreaterThan(0, $result->costUsd);
     }
+
+    public function test_offer_check_sends_scanned_pdfs_and_builds_report(): void
+    {
+        $analysis = $this->analysisWithDocuments();
+        $check = \App\Models\OfferCheck::create(['analysis_id' => $analysis->id, 'user_id' => $analysis->user_id, 'status' => 'processing']);
+        Storage::disk('local')->put($check->storageDirectory().'/1.pdf', '%PDF-1.4 sken');
+        $check->files()->create(['original_name' => 'ponuda-sken.pdf', 'path' => $check->storageDirectory().'/1.pdf', 'kind' => 'pdf', 'size' => 14]);
+
+        $answer = json_encode([
+            'summary' => 'Pregledane 2 stranice.',
+            'rules' => ['numbering_required' => true, 'paraf_required' => true, 'binding' => '', 'copies' => '', 'source' => 'TD'],
+            'declared_total_pages' => '',
+            'pages' => [
+                ['file' => 1, 'page' => 1, 'number' => '1', 'paraf' => 'yes', 'signature' => 'yes', 'stamp' => 'yes', 'document' => 'Obrazac za ponudu', 'blank' => false, 'note' => ''],
+                ['file' => 1, 'page' => 2, 'number' => '', 'paraf' => 'no', 'signature' => 'no', 'stamp' => 'no', 'document' => 'Izjava', 'blank' => false, 'note' => ''],
+            ],
+            'documents' => [], 'issues' => [], 'consistency' => [],
+        ]);
+        $config = ['key' => 'test-key', 'model' => 'claude-opus-5-5', 'offer_check_model' => 'claude-sonnet-5-5', 'offer_check_effort' => 'medium'];
+        $stack = HandlerStack::create(new MockHandler([$this->fileResponse('file_scan'), $this->sse(['Evo izvještaja: ', $answer])]));
+        $stack->push(Middleware::history($this->history));
+        $guzzle = new GuzzleClient(['handler' => $stack]);
+        $sdk = new Client(apiKey: 'test-key', requestOptions: ['transporter' => $guzzle, 'streamingTransporter' => $guzzle, 'maxRetries' => 0]);
+
+        $result = (new ClaudeTenderAiClient($config, $sdk))->checkOffer($check, ['tender' => ['naziv' => 'Vodovod']]);
+
+        $this->assertStringEndsWith('/v1/files', (string) $this->history[0]['request']->getUri());
+        $body = json_decode((string) $this->history[1]['request']->getBody(), true);
+        $this->assertSame('claude-sonnet-5-5', $body['model']);
+        $this->assertSame('medium', $body['output_config']['effort']);
+        $content = $body['messages'][0]['content'];
+        $this->assertSame(['type' => 'file', 'file_id' => 'file_scan'], $content[0]['source']);
+        $this->assertSame('Skenirana ponuda, dokument 1: ponuda-sken.pdf', $content[0]['title']);
+        $this->assertStringContainsString('Vodovod', $content[1]['text']);
+        $this->assertStringContainsString('<json_schema>', $content[1]['text']);
+        $this->assertSame('file_scan', $check->files()->first()->anthropic_file_id);
+
+        $this->assertSame('critical', $result->content['verdict']);
+        $this->assertSame(2, $result->content['pages_total']);
+        $this->assertSame(1, $result->content['counts']['pages_without_paraf']);
+        $this->assertGreaterThan(0, $result->costUsd);
+    }
 }

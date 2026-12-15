@@ -323,9 +323,17 @@ PROMPT;
         return ($number === '' || $number[0] === '.') ? '0'.$number : $number;
     }
 
+    /** Svodi proizvoljan JSON na zadanu šemu (koriste ga i druge šeme, npr. provjera ponude). */
+    public static function conformTo(mixed $value, array $schema): mixed
+    {
+        return self::conform($value, $schema);
+    }
+
     private static function conform(mixed $value, array $schema): mixed
     {
         switch ($schema['type']) {
+            case 'integer':
+                return is_numeric($value) ? (int) $value : 0;
             case 'object':
                 $value = is_array($value) ? $value : [];
                 $out = [];

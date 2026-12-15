@@ -5,6 +5,7 @@ Aplikacija za pripremu ponuda na javnim nabavkama:
 - **Analiza tendera (Claude AI):** ubacite tendersku dokumentaciju (PDF, Word, Excel), a Claude izdvaja sve što je potrebno da ponuda prođe: uslove kvalifikacije, dokumente za ponudu, garancije, rokove, kriterije, rizike, pitanja za ugovorni organ i kompletan predmjer. Svaki podatak ima izvor (dokument, stranica, tačka).
 - **Checklista za ponudu:** uslovi i dokumenti se označavaju kako se prikupljaju, uz bilješke. Napredak vidi cijeli tim.
 - **Pitaj Claude:** pitanja o konkretnom tenderu, s odgovorima iz dokumentacije.
+- **Provjera ponude:** kada je ponuda sklopljena, skenirana ponuda (PDF) se ubaci na stranici analize, a Claude pregleda svaku stranicu: numeraciju (preskočeni, dupli i nedostajući brojevi), parafe, potpise, pečate i ovjere, kompletnost dokumenata prema TD, garanciju, starost uvjerenja i dosljednost podataka (cijena, naziv i ID ponuđača). Izvještaj navodi svaki problem sa stranicom i uputstvom šta ispraviti.
 - **Kalkulator:** postojeći tenderski kalkulator sa svim funkcijama (kategorije, podstavke, materijali, PDV, scenariji umanjenja, Excel izvoz i uvoz u `.xlsx` formatu, ispis). Predmjer iz analize se prebacuje u kalkulator jednim klikom.
 - **Obrasci za ponudu (Word):** obrazac za dostavljanje ponude, izjave iz čl. 45, 51 i 52 ZJN, povjerljive informacije, sadržaj ponude i obrazac za cijenu, popunjeni podacima firme, tendera i cijenama iz kalkulatora (po lotovima, s popustom, PDV-om i iznosom slovima).
 - **Firma:** podaci firme za obrasce, arhiva dokumenata s rokovima važenja (uvjerenja iz čl. 45 važe tri mjeseca od izdavanja, čl. 72 st. 3) koja se automatski uparuje s uslovima iz tendera, i baza referenci.
@@ -93,7 +94,7 @@ php artisan view:cache
 
 2. **`QUEUE_CONNECTION=database`**, ne `sync`. Sa `sync` analiza (nekoliko minuta) bi se izvršavala unutar HTTP zahtjeva i prekinuo bi je PHP/web server timeout.
 
-3. **Limit za upload.** Server trenutno ograničava upload na 2 MB, što je premalo za tendersku dokumentaciju. Aplikacija prima do 50 MB po dokumentu i 150 MB ukupno. U `php.ini` postaviti npr. `upload_max_filesize = 50M` i `post_max_size = 160M`, a u web serveru `client_max_body_size 160m;` (nginx) ili `LimitRequestBody` (Apache).
+3. **Limit za upload.** Server trenutno ograničava upload na 2 MB, što je premalo za tendersku dokumentaciju. Aplikacija prima do 50 MB po dokumentu tenderske dokumentacije, a skenirane ponude za provjeru do 100 MB po PDF-u i 200 MB ukupno. U `php.ini` postaviti npr. `upload_max_filesize = 100M` i `post_max_size = 210M`, a u web serveru `client_max_body_size 210m;` (nginx) ili `LimitRequestBody` (Apache).
 
 4. Server mora imati izlazni HTTPS pristup prema `api.anthropic.com`.
 
@@ -105,6 +106,17 @@ php artisan view:cache
 
    Podsjetnici se šalju svako jutro u 7:00 (`php artisan tenders:reminders`; probno bez slanja: `--dry-run`). Svaki korisnik upisuje svoj e-mail na stranici Nalog. Lokalno je `MAIL_MAILER=log`, pa se e-mailovi upisuju u `storage/logs/laravel.log`.
 
+6. **Produkcija, sigurnost i brzina** (svaki deploy):
+
+   - u `.env`: `APP_ENV=production`, `APP_DEBUG=false` (inače greške otkrivaju detalje servera), jak `APP_KEY` (`php artisan key:generate` samo pri prvom postavljanju);
+   - aplikaciju posluživati preko HTTPS i postaviti `SESSION_SECURE_COOKIE=true`;
+   - promijeniti zadanu lozinku `admin/admin123` odmah nakon prvog prijavljivanja (nove lozinke moraju imati najmanje 8 znakova);
+   - `ANTHROPIC_MONTHLY_BUDGET_USD` (mjesečni AI budžet aplikacije) i limit potrošnje u Claude Console;
+   - nakon deploya: `composer install --no-dev --optimize-autoloader`, `php artisan migrate --force`, `php artisan optimize` (keš konfiguracije, ruta i prikaza) i `php artisan queue:restart`;
+   - `.env` i `storage/` ne smiju biti dostupni preko weba (document root je `public/`).
+
+   Dokumenti tendera i skenirane ponude šalju se u Anthropic Files API radi analize i brišu se s Anthropic servera kada se analiza ili provjera obriše. Ako dokumenti sadrže lične podatke (npr. kopije ličnih karata), uskladite to sa internim pravilima o zaštiti ličnih podataka.
+
 ## Testovi
 
 ```bash
@@ -115,4 +127,6 @@ Testovi ne zovu Claude: koriste lažni AI klijent i simulirane HTTP odgovore Ant
 
 ## Sigurnosna napomena
 
-Laravel 10 je posljednja grana koja radi na serverovom PHP-u 8.1, ali Composer prijavljuje poznata sigurnosna upozorenja za ovu legacy granu. `composer.json` zato sadrži odobreni `audit.block-insecure=false`. Preporučena buduća migracija je PHP 8.2+ i podržana Laravel grana.
+Aplikacija ima: prijavu sa ograničenjem pokušaja, provjeru prava na svakoj API ruti (korisnik vidi samo svoje analize, administrator sve), sesijski kolačić `HttpOnly` i `SameSite=Lax`, odbijanje izmjena poslanih s drugih sajtova (`Origin` / `Sec-Fetch-Site`), sigurnosna HTTP zaglavlja, provjeru tipa i veličine svakog uploada, ograničenje broja AI zahtjeva po minuti i mjesečni AI budžet, te escapovanje svakog teksta prije prikaza. API ključ se nikad ne šalje u preglednik.
+
+Laravel 10 je posljednja grana koja radi na serverovom PHP-u 8.1 i više ne dobija sigurnosne zakrpe. `composer audit` prijavljuje upozorenja za Laravel 10 i Carbon 2 koja se uglavnom odnose na funkcije koje aplikacija ne koristi (Vite, broadcasting, potpisani URL-ovi, PostgreSQL, Blade komponente, povjerljivi proxy); relevantna su ublažena u kodu (stroža validacija e-maila i iznosa, ograničenje veličine JSON zahtjeva). `phpoffice/math` (XXE pri čitanju MathML-a) se ne može iskoristiti jer aplikacija Word dokumente samo piše. `composer.json` zato sadrži odobreni `audit.block-insecure=false`. **Preporuka:** nadogradnja servera na PHP 8.3 i Laravel 12, nakon čega `composer audit` treba biti čist.

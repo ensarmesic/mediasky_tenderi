@@ -111,7 +111,7 @@ class TenderAnalysisController extends Controller
             ],
             'pipeline' => $this->pipelineStats($base),
             // Procijenjena Claude potrošnja ovog mjeseca (USD), da se trošak vidi bez odlaska u Console.
-            'ai_cost_month' => round((float) (clone $base)->where('created_at', '>=', now()->startOfMonth())->sum('cost_usd'), 2),
+            'ai_cost_month' => round(\App\Services\TenderAi\AiUsage::thisMonth($user->is_admin ? null : $user->id), 2),
             'upcoming' => $upcoming,
             'recent' => $recent,
             'documents_attention' => CompanyDocument::all()
@@ -594,6 +594,10 @@ class TenderAnalysisController extends Controller
 
     private function purge(TenderAnalysis $analysis): void
     {
+        foreach ($analysis->offerChecks()->get() as $check) {
+            OfferCheckController::purge($check);
+        }
+        Storage::disk('local')->deleteDirectory('offer-checks/'.$analysis->id);
         Storage::disk('local')->deleteDirectory($analysis->storageDirectory());
         $analysis->delete();
     }

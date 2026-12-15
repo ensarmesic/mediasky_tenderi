@@ -12,7 +12,7 @@
   const hour = now.getHours();
   const salutation = hour < 11 ? "Dobro jutro" : hour < 18 ? "Dobar dan" : "Dobro veče";
   window.Tk.me().then((user) => {
-    document.getElementById("greeting").textContent = `${salutation}, ${user.username}`;
+    document.getElementById("greeting").textContent = `${salutation}, ${(user.name || user.username).split(" ")[0]}`;
   }).catch(() => {});
 
   const STATUS = {

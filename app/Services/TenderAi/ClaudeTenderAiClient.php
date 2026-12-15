@@ -16,6 +16,8 @@ use Anthropic\Core\Exceptions\RateLimitException;
 use Anthropic\Core\FileParam;
 use Anthropic\Lib\Credentials\DefaultCredentials;
 use Anthropic\Lib\Streaming\MessageAccumulator;
+use App\Models\OfferCheck;
+use App\Models\OfferCheckFile;
 use App\Models\TenderAnalysis;
 use App\Models\TenderDocument;
 use App\Models\TenderQuestion;
@@ -166,6 +168,38 @@ class ClaudeTenderAiClient implements TenderAiClient
         return $this->result($text, $message);
     }
 
+    public function checkOffer(OfferCheck $check, array $context): TenderAiResult
+    {
+        $files = $check->files()->get();
+
+        return $this->withFreshFilesOnFailure($files, function () use ($files, $context) {
+            $content = [];
+            foreach ($files as $index => $file) {
+                $content[] = [
+                    'type' => 'document',
+                    'source' => ['type' => 'file', 'fileID' => $this->ensureUploaded($file)],
+                    'title' => 'Skenirana ponuda, dokument '.($index + 1).': '.$file->original_name,
+                ];
+            }
+            $content[] = ['type' => 'text', 'text' => OfferCheckSchema::instruction($context, count($files))];
+
+            $message = $this->stream(
+                task: 'offer_check',
+                maxTokens: (int) ($this->config['offer_check_max_tokens'] ?? 64000),
+                system: OfferCheckSchema::systemPrompt(),
+                messages: [['role' => 'user', 'content' => $content]],
+                outputConfig: ['effort' => $this->effort('offer_check')],
+            );
+
+            $decoded = self::decodeJsonObject($this->text($message));
+            if ($decoded === null) {
+                throw new TenderAiException('invalid_output');
+            }
+
+            return $this->result(OfferCheckSchema::finalize($decoded), $message);
+        });
+    }
+
     /** Rezultat analize bez pojedinačnih stavki predmjera (dovoljan je broj stavki i kategorije). */
     private function analysisJson(TenderAnalysis $analysis): string
     {
@@ -178,6 +212,20 @@ class ClaudeTenderAiClient implements TenderAiClient
         ];
 
         return json_encode($result, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    }
+
+    public function forgetFiles(array $files): void
+    {
+        foreach ($files as $file) {
+            if (!$file->anthropic_file_id) {
+                continue;
+            }
+            try {
+                $this->client()->files->delete($file->anthropic_file_id);
+            } catch (\Throwable $e) {
+                Log::info('Brisanje fajla sa Anthropic servera nije uspjelo', ['file' => $file->id, 'error' => $e->getMessage()]);
+            }
+        }
     }
 
     public function forgetDocuments(TenderAnalysis $analysis): void
@@ -322,14 +370,15 @@ class ClaudeTenderAiClient implements TenderAiClient
         return $blocks;
     }
 
-    private function ensureUploaded(TenderDocument $document): string
+    /** Šalje PDF (ili tekst izvučen iz Word/Excel dokumenta) u Anthropic Files API, jednom po fajlu. */
+    private function ensureUploaded(TenderDocument|OfferCheckFile $document): string
     {
         if ($document->anthropic_file_id && $document->anthropic_expires_at?->isAfter(now()->addHours(2))) {
             return $document->anthropic_file_id;
         }
 
         $disk = Storage::disk('local');
-        $isPdf = $document->kind === TenderDocument::KIND_PDF;
+        $isPdf = $document->kind === TenderDocument::KIND_PDF || $document instanceof OfferCheckFile;
         $sourcePath = $isPdf ? $document->path : $document->path.'.txt';
         if (!$disk->exists($sourcePath)) {
             throw new TenderAiException('document_missing');

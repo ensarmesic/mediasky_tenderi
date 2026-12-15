@@ -74,6 +74,24 @@ class FakeTenderAi implements TenderAiClient
     {
         $this->calls[] = ['forget', $analysis->id];
     }
+
+    /** Odgovor kakav vraća Claude za provjeru ponude (prije OfferCheckSchema::finalize). */
+    public array $offerResponse = [];
+
+    public function checkOffer(\App\Models\OfferCheck $check, array $context): TenderAiResult
+    {
+        $this->calls[] = ['checkOffer', $check->files()->count(), $context];
+        if ($this->failWith) {
+            throw $this->failWith;
+        }
+
+        return new TenderAiResult(\App\Services\TenderAi\OfferCheckSchema::finalize($this->offerResponse), 'claude-sonnet-5-5', 3000, 800, 0.014);
+    }
+
+    public function forgetFiles(array $files): void
+    {
+        $this->calls[] = ['forgetFiles', count($files)];
+    }
 }
 
 class TenderAnalysisApiTest extends TestCase

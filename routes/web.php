@@ -1,6 +1,8 @@
 <?php
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\CalculatorController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\OfferCheckController;
 use App\Http\Controllers\OfferController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SpreadsheetController;
@@ -34,20 +36,20 @@ Route::prefix('api')->controller(CalculatorController::class)->group(function ()
 Route::prefix('api')->middleware('session.user')->controller(TenderAnalysisController::class)->group(function () {
     Route::get('/overview', 'overview');
     Route::get('/analyses', 'index');
-    Route::post('/analyses', 'store')->middleware('throttle:10,1');
+    Route::post('/analyses', 'store')->middleware(['throttle:10,1', 'ai.budget']);
     Route::get('/analyses/{id}', 'show')->whereNumber('id');
     Route::patch('/analyses/{id}', 'update')->whereNumber('id');
     Route::delete('/analyses/{id}', 'destroy')->whereNumber('id');
-    Route::post('/analyses/{id}/retry', 'retry')->whereNumber('id')->middleware('throttle:10,1');
+    Route::post('/analyses/{id}/retry', 'retry')->whereNumber('id')->middleware(['throttle:10,1', 'ai.budget']);
     Route::put('/analyses/{id}/progress', 'updateProgress')->whereNumber('id');
     Route::get('/analyses/{id}/questions', 'questions')->whereNumber('id');
-    Route::post('/analyses/{id}/questions', 'ask')->whereNumber('id')->middleware('throttle:20,1');
+    Route::post('/analyses/{id}/questions', 'ask')->whereNumber('id')->middleware(['throttle:20,1', 'ai.budget']);
     Route::get('/analyses/{id}/documents/{documentId}', 'document')->whereNumber(['id', 'documentId']);
     Route::get('/analyses/{id}/calculator-import', 'calculatorImport')->whereNumber('id');
-    Route::post('/analyses/{id}/assessment', 'assess')->whereNumber('id')->middleware('throttle:10,1');
+    Route::post('/analyses/{id}/assessment', 'assess')->whereNumber('id')->middleware(['throttle:10,1', 'ai.budget']);
     Route::put('/analyses/{id}/pipeline', 'updatePipeline')->whereNumber('id');
     Route::get('/analyses/{id}/drafts', 'drafts')->whereNumber('id');
-    Route::post('/analyses/{id}/drafts', 'createDraft')->whereNumber('id')->middleware('throttle:10,1');
+    Route::post('/analyses/{id}/drafts', 'createDraft')->whereNumber('id')->middleware(['throttle:10,1', 'ai.budget']);
     Route::put('/analyses/{id}/drafts/{draftId}', 'updateDraft')->whereNumber(['id', 'draftId']);
     Route::delete('/analyses/{id}/drafts/{draftId}', 'destroyDraft')->whereNumber(['id', 'draftId']);
     Route::get('/analyses/{id}/drafts/{draftId}/docx', 'draftDocx')->whereNumber(['id', 'draftId']);
@@ -83,3 +85,23 @@ Route::prefix('api')->middleware('session.user')->controller(OfferController::cl
     Route::post('/price-history/suggest', 'suggestPrices');
 });
 Route::post('/api/export-xlsx', [SpreadsheetController::class, 'exportXlsx'])->middleware('session.user');
+
+// Nalog: profil i aktivnost; administrator upravlja korisnicima i vidi stanje sistema.
+Route::prefix('api/account')->middleware('session.user')->controller(AccountController::class)->group(function () {
+    Route::get('/', 'show');
+    Route::put('/profile', 'saveProfile');
+});
+Route::prefix('api/account')->middleware('session.user:admin')->controller(AccountController::class)->group(function () {
+    Route::get('/admin', 'admin');
+    Route::put('/users/{id}', 'updateUser')->whereNumber('id');
+});
+
+// Provjera sklopljene i skenirane ponude prije predaje.
+Route::prefix('api/analyses/{id}/offer-checks')->whereNumber('id')->middleware('session.user')->controller(OfferCheckController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::post('/', 'store')->middleware(['throttle:6,1', 'ai.budget']);
+    Route::get('/{checkId}', 'show')->whereNumber('checkId');
+    Route::post('/{checkId}/retry', 'retry')->whereNumber('checkId')->middleware(['throttle:6,1', 'ai.budget']);
+    Route::delete('/{checkId}', 'destroy')->whereNumber('checkId');
+    Route::get('/{checkId}/files/{fileId}', 'file')->whereNumber('checkId')->whereNumber('fileId');
+});

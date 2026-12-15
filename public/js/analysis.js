@@ -47,6 +47,7 @@
     { key: "rokovi", label: "Rokovi", count: (r) => r.deadlines.length },
     { key: "stavke", label: "Stavke", count: (r) => r.items.length },
     { key: "obrasci", label: "Obrasci za ponudu" },
+    { key: "provjera", label: "Provjera ponude" },
     { key: "rizici", label: "Rizici", count: (r) => r.risks.length },
     { key: "pitanja", label: "Pitaj Claude" },
     { key: "izvori", label: "Izvori" },
@@ -300,6 +301,7 @@
     renderQuestions();
     renderSources();
     renderOffer();
+    window.TkOfferCheck?.mount(document.getElementById("panel-provjera"), ANALYSIS_ID);
   }
 
   function selectTab(key, updateHash = true) {

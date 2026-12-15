@@ -28,7 +28,7 @@ class CompanyController extends Controller
 
     public function saveNotifications(Request $request)
     {
-        $data = $this->validated($request, ['notify_email' => 'nullable|email|max:190', 'reminders_enabled' => 'nullable|boolean']);
+        $data = $this->validated($request, ['notify_email' => 'nullable|email:filter|max:190', 'reminders_enabled' => 'nullable|boolean']);
         $user = $request->attributes->get('user');
         $user->forceFill([
             'notify_email' => trim((string) ($data['notify_email'] ?? '')) ?: null,
@@ -58,8 +58,9 @@ class CompanyController extends Controller
         foreach (array_keys(CompanyProfile::FIELDS) as $key) {
             $rules[$key] = $key === 'in_vat_system' ? 'nullable|boolean' : 'nullable|string|max:500';
         }
-        $rules['email'] = 'nullable|email|max:190';
-        $rules['contact_email'] = 'nullable|email|max:190';
+        // email:filter (PHP filter_var) odbija i prelome reda, pa adresa ne može ubaciti zaglavlja u e-mail.
+        $rules['email'] = 'nullable|email:filter|max:190';
+        $rules['contact_email'] = 'nullable|email:filter|max:190';
         $rules['employees_count'] = 'nullable|integer|min:0|max:100000';
         $rules['default_payment_days'] = 'nullable|integer|min:0|max:365';
         $data = $this->validated($request, $rules);
@@ -190,7 +191,8 @@ class CompanyController extends Controller
             'client' => 'required|string|max:255',
             'subject' => 'required|string|max:500',
             'contract_type' => ['required', Rule::in(array_keys(CompanyReference::CONTRACT_TYPES))],
-            'value' => 'required|numeric|min:0|max:999999999999',
+            // Format se provjerava prije numeric pravila: odbija ogromne eksponente (npr. "1e999999").
+            'value' => ['bail', 'required', 'regex:/^\d{1,13}(\.\d{1,4})?$/', 'numeric', 'min:0', 'max:999999999999'],
             'value_includes_vat' => 'nullable|boolean',
             'started_at' => 'nullable|date_format:Y-m-d',
             'completed_at' => 'nullable|date_format:Y-m-d',
@@ -220,6 +222,7 @@ class CompanyController extends Controller
             'email' => 'E-mail adresa nije ispravna.',
             'date_format' => 'Datum mora biti u formatu GGGG-MM-DD.',
             'numeric' => 'Unesite broj.',
+            'regex' => 'Unesite iznos kao broj, npr. 125000.50.',
             'integer' => 'Unesite cijeli broj.',
             'max' => 'Vrijednost je predugačka.',
             'in' => 'Odabrana vrijednost nije dozvoljena.',

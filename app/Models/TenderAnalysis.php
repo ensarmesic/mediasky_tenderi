@@ -56,6 +56,11 @@ class TenderAnalysis extends Model
         return $this->hasMany(TenderQuestion::class, 'analysis_id')->orderBy('id');
     }
 
+    public function offerChecks(): HasMany
+    {
+        return $this->hasMany(OfferCheck::class, 'analysis_id')->latest('id');
+    }
+
     public function drafts(): HasMany
     {
         return $this->hasMany(TenderDraft::class, 'analysis_id')->orderBy('id');

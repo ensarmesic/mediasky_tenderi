@@ -8,109 +8,133 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/app-shell.css?v=20261215-3" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261216-7" />
 </head>
 <body class="tk-app" data-page="account">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
   <header id="tkNav"></header>
 
   <main class="tk-page">
-    <div class="tk-page-header">
-      <div>
-        <span class="tk-eyebrow">Postavke</span>
-        <h1 class="tk-page-title">Korisnički nalog</h1>
-        <p class="tk-page-subtitle">Prijavljeni ste kao <strong id="currentUsername">-</strong>. Ovdje mijenjate lozinku, a administratori upravljaju korisnicima.</p>
+    <!-- Profil -->
+    <section class="tk-card tk-profile-hero" aria-labelledby="profileName">
+      <div class="tk-profile-main">
+        <span class="tk-profile-avatar" id="profileAvatar" aria-hidden="true">·</span>
+        <div class="tk-profile-text">
+          <span class="tk-eyebrow">Korisnički nalog</span>
+          <h1 class="tk-page-title" id="profileName">&nbsp;</h1>
+          <div class="tk-profile-meta" id="profileMeta"></div>
+        </div>
       </div>
-    </div>
-
-    <div class="tk-account-grid">
-      <div class="tk-stack" style="gap:20px">
-      <section class="tk-card">
-        <div class="tk-card-head"><div class="tk-card-title">Promjena lozinke</div></div>
-        <form id="passwordForm" class="tk-card-body tk-form">
-          <div class="tk-field">
-            <label class="tk-label" for="currentPassword">Trenutna lozinka</label>
-            <input id="currentPassword" type="password" autocomplete="current-password" required />
-          </div>
-          <div class="tk-field">
-            <label class="tk-label" for="newPassword">Nova lozinka</label>
-            <input id="newPassword" type="password" autocomplete="new-password" required minlength="4" />
-          </div>
-          <div class="tk-field">
-            <label class="tk-label" for="confirmPassword">Potvrdi novu lozinku</label>
-            <input id="confirmPassword" type="password" autocomplete="new-password" required minlength="4" />
-          </div>
-          <button type="submit" class="tk-btn tk-btn-primary">Sačuvaj novu lozinku</button>
-          <p id="passwordMsg" class="account-msg" hidden></p>
-        </form>
-      </section>
-
-      <section class="tk-card">
-        <div class="tk-card-head"><div><div class="tk-card-title">Podsjetnici e-mailom</div><div class="tk-card-sub">Svako jutro u 7:00, samo kada ima rokova</div></div></div>
-        <form id="notifyForm" class="tk-card-body tk-form">
-          <div class="tk-field">
-            <label class="tk-label" for="notifyEmail">E-mail za obavještenja</label>
-            <input id="notifyEmail" type="email" autocomplete="email" placeholder="ime@firma.ba" />
-          </div>
-          <label class="tk-check"><input id="notifyEnabled" type="checkbox" checked /> <span>Šalji podsjetnike za rokove mojih tendera</span></label>
-          <p class="tk-hint">Rok za ponude (7, 3 i 1 dan prije i na dan), rok za pojašnjenje, obilazak lokacije, e-aukcija i rok za žalbu. Administratori dobijaju i upozorenja za dokumente firme koji ističu.</p>
-          <button type="submit" class="tk-btn">Sačuvaj</button>
-        </form>
-      </section>
+      <div class="tk-profile-actions">
+        <a class="tk-btn" href="/analize" id="profileAnalysesLink"></a>
+        <button type="button" class="tk-btn tk-btn-danger-soft" id="logoutBtn"></button>
       </div>
+    </section>
 
+    <section class="tk-grid tk-grid-4 tk-account-stats" id="accountStats" aria-label="Moja aktivnost">
+      <div class="tk-card tk-stat tk-skeleton" style="height:96px"></div>
+      <div class="tk-card tk-stat tk-skeleton" style="height:96px"></div>
+      <div class="tk-card tk-stat tk-skeleton" style="height:96px"></div>
+      <div class="tk-card tk-stat tk-skeleton" style="height:96px"></div>
+    </section>
+
+    <div class="tk-account-layout">
+      <!-- Lijeva kolona: lične postavke -->
       <div class="tk-stack" style="gap:20px">
-        <section id="dashboardCard" class="tk-card" hidden>
-          <div class="tk-card-head">
-            <div>
-              <div class="tk-card-title">Stanje sistema</div>
-              <div class="tk-card-sub">Kalkulacije svih korisnika i posljednje izmjene</div>
+        <section class="tk-card" id="profileCard">
+          <div class="tk-card-head"><div><div class="tk-card-title">Lični podaci</div><div class="tk-card-sub">Ime se prikazuje u aplikaciji i kod pitanja Claudeu</div></div></div>
+          <form id="profileForm" class="tk-card-body tk-form" novalidate>
+            <div class="tk-field">
+              <label class="tk-label" for="profileFullName">Ime i prezime</label>
+              <input id="profileFullName" type="text" maxlength="120" autocomplete="name" placeholder="npr. Amar Hodžić" required />
             </div>
-          </div>
-          <div class="tk-card-body">
-            <div class="tk-grid tk-grid-4" id="adminStats">
-              <div><div class="tk-stat-label">Korisnici</div><div class="tk-stat-value" id="statUsersTotal">0</div><div class="tk-small tk-muted"><span id="statUsersActive">0</span> aktivnih</div></div>
-              <div><div class="tk-stat-label">Tenderi u kalkulatoru</div><div class="tk-stat-value" id="statTenders">0</div></div>
-              <div><div class="tk-stat-label">Stavke</div><div class="tk-stat-value" id="statTenderRows">0</div></div>
-              <div><div class="tk-stat-label">Vrijednost (neto)</div><div class="tk-stat-value" style="font-size:19px" id="statNetTotal">0,00 KM</div></div>
+            <div class="tk-field">
+              <label class="tk-label" for="profileUsername">Korisničko ime</label>
+              <input id="profileUsername" type="text" disabled />
+              <span class="tk-hint">Korisničko ime za prijavu ne može se mijenjati.</span>
             </div>
-          </div>
-          <div class="tk-table-wrap" style="border-top:1px solid var(--tk-border);max-height:320px;overflow-y:auto">
-            <table class="tk-table" id="recentUpdatesTable">
-              <thead><tr><th>Korisnik</th><th>Tip</th><th>Vrijeme</th></tr></thead>
-              <tbody id="recentUpdatesBody"></tbody>
-            </table>
-          </div>
+            <div class="tk-row tk-form-actions"><button type="submit" class="tk-btn tk-btn-primary">Sačuvaj</button></div>
+          </form>
         </section>
 
-        <section id="usersCard" class="tk-card" hidden>
-          <div class="tk-card-head">
-            <div>
-              <div class="tk-card-title">Korisnici</div>
-              <div class="tk-card-sub">Maksimalno <span id="maxUsersValue">10</span> korisnika</div>
+        <section class="tk-card" id="securityCard">
+          <div class="tk-card-head"><div><div class="tk-card-title">Sigurnost</div><div class="tk-card-sub" id="securitySub">Promjena lozinke</div></div></div>
+          <form id="passwordForm" class="tk-card-body tk-form" novalidate>
+            <div class="tk-field">
+              <label class="tk-label" for="currentPassword">Trenutna lozinka</label>
+              <div class="tk-password"><input id="currentPassword" type="password" autocomplete="current-password" required /><button type="button" class="tk-password-toggle" data-toggle="currentPassword" aria-label="Prikaži lozinku"></button></div>
+            </div>
+            <div class="tk-field">
+              <label class="tk-label" for="newPassword">Nova lozinka</label>
+              <div class="tk-password"><input id="newPassword" type="password" autocomplete="new-password" required minlength="8" /><button type="button" class="tk-password-toggle" data-toggle="newPassword" aria-label="Prikaži lozinku"></button></div>
+              <div class="tk-strength" id="passwordStrength" hidden><span class="tk-strength-bar"><i></i></span><span class="tk-strength-label"></span></div>
+            </div>
+            <div class="tk-field">
+              <label class="tk-label" for="confirmPassword">Potvrdi novu lozinku</label>
+              <div class="tk-password"><input id="confirmPassword" type="password" autocomplete="new-password" required minlength="8" /><button type="button" class="tk-password-toggle" data-toggle="confirmPassword" aria-label="Prikaži lozinku"></button></div>
+            </div>
+            <div class="tk-row tk-form-actions"><button type="submit" class="tk-btn tk-btn-primary">Promijeni lozinku</button></div>
+          </form>
+        </section>
+
+        <section class="tk-card">
+          <div class="tk-card-head"><div><div class="tk-card-title">Podsjetnici e-mailom</div><div class="tk-card-sub">Svako jutro u 7:00, samo kada ima rokova</div></div></div>
+          <form id="notifyForm" class="tk-card-body tk-form" novalidate>
+            <div class="tk-field">
+              <label class="tk-label" for="notifyEmail">E-mail za obavještenja</label>
+              <input id="notifyEmail" type="email" autocomplete="email" placeholder="ime@firma.ba" />
+            </div>
+            <label class="tk-switch"><input id="notifyEnabled" type="checkbox" checked /><span class="tk-switch-track" aria-hidden="true"></span><span>Šalji podsjetnike za rokove mojih tendera</span></label>
+            <p class="tk-hint" style="margin:0">Rok za ponude (7, 3 i 1 dan prije i na dan), rok za pojašnjenje, obilazak lokacije, e-aukcija i rok za žalbu. Administratori dobijaju i upozorenja za dokumente firme koji ističu.</p>
+            <div class="tk-row tk-form-actions"><button type="submit" class="tk-btn">Sačuvaj podsjetnike</button></div>
+          </form>
+        </section>
+
+        <section class="tk-card">
+          <div class="tk-card-head"><div><div class="tk-card-title">Izgled</div><div class="tk-card-sub">Vrijedi na ovom računaru i pregledniku</div></div></div>
+          <div class="tk-card-body">
+            <div class="tk-theme-picker" role="radiogroup" aria-label="Tema aplikacije">
+              <label class="tk-theme-option"><input type="radio" name="theme" value="light" /><span class="tk-theme-preview is-light" aria-hidden="true"><i></i><i></i><i></i></span><span>Svijetla</span></label>
+              <label class="tk-theme-option"><input type="radio" name="theme" value="dark" /><span class="tk-theme-preview is-dark" aria-hidden="true"><i></i><i></i><i></i></span><span>Tamna</span></label>
             </div>
           </div>
-          <form id="userForm" class="tk-card-body tk-row" style="align-items:flex-end;border-bottom:1px solid var(--tk-border)">
-            <div class="tk-field" style="flex:1 1 180px">
-              <label class="tk-label" for="newUsername">Korisničko ime</label>
-              <input id="newUsername" type="text" autocomplete="off" required />
+        </section>
+      </div>
+
+      <!-- Desna kolona: aktivnost i administracija -->
+      <div class="tk-stack" style="gap:20px">
+        <section class="tk-card">
+          <div class="tk-card-head">
+            <div><div class="tk-card-title">Moje nedavne analize</div><div class="tk-card-sub">Posljednjih pet analiza koje ste pokrenuli</div></div>
+            <a class="tk-btn tk-btn-ghost tk-btn-sm" href="/analize">Sve analize</a>
+          </div>
+          <div id="recentList"><div class="tk-card-body"><div class="tk-skeleton" style="height:120px"></div></div></div>
+        </section>
+
+        <section class="tk-card" id="aiCard" hidden>
+          <div class="tk-card-head"><div><div class="tk-card-title">Claude AI</div><div class="tk-card-sub">Postavke iz .env datoteke na serveru</div></div><span id="aiStatus"></span></div>
+          <div class="tk-card-body" id="aiBody"></div>
+        </section>
+
+        <section class="tk-card" id="systemCard" hidden>
+          <div class="tk-card-head"><div><div class="tk-card-title">Stanje sistema</div><div class="tk-card-sub">Kalkulacije svih korisnika i pozadinski poslovi</div></div></div>
+          <div class="tk-card-body"><div class="tk-grid tk-grid-4 tk-mini-stats" id="systemStats"></div></div>
+          <details class="tk-disclosure">
+            <summary>Posljednje izmjene u kalkulatoru</summary>
+            <div class="tk-table-wrap" style="max-height:280px;overflow-y:auto">
+              <table class="tk-table"><thead><tr><th>Korisnik</th><th>Tip</th><th>Vrijeme</th></tr></thead><tbody id="recentUpdatesBody"></tbody></table>
             </div>
-            <div class="tk-field" style="flex:1 1 180px">
-              <label class="tk-label" for="newUserPassword">Lozinka</label>
-              <input id="newUserPassword" type="password" autocomplete="new-password" required minlength="4" />
-            </div>
-            <label class="tk-check" style="height:40px">
-              <input id="newUserAdmin" type="checkbox" />
-              <span>Administrator</span>
-            </label>
-            <button type="submit" class="tk-btn tk-btn-primary">Dodaj korisnika</button>
-            <p id="userMsg" class="account-msg" style="flex-basis:100%" hidden></p>
-          </form>
+          </details>
+        </section>
+
+        <section class="tk-card" id="usersCard" hidden>
+          <div class="tk-card-head">
+            <div><div class="tk-card-title">Korisnici</div><div class="tk-card-sub" id="usersSub">&nbsp;</div></div>
+            <button type="button" class="tk-btn tk-btn-primary tk-btn-sm" id="addUserBtn"></button>
+          </div>
           <div class="tk-table-wrap">
-            <table class="tk-table" id="usersTable">
-              <thead>
-                <tr><th>Korisnik</th><th>Uloga</th><th>Status</th><th>Kreiran</th><th>Nova lozinka</th><th>Akcije</th></tr>
-              </thead>
+            <table class="tk-table tk-users-table">
+              <thead><tr><th>Korisnik</th><th>Uloga</th><th>Status</th><th>Prijava</th><th class="tk-num">Analize</th><th class="tk-num" title="AI trošak ovog mjeseca">AI mj.</th><th aria-label="Akcije"></th></tr></thead>
               <tbody id="usersBody"></tbody>
             </table>
           </div>
@@ -119,7 +143,18 @@
     </div>
   </main>
 
-  <script src="/js/shell.js?v=20261215-4"></script>
-  <script src="/account.js?v=20261215-3"></script>
+  <dialog class="tk-dialog" id="userDialog" aria-labelledby="userDialogTitle">
+    <form method="dialog" id="userDialogForm" novalidate>
+      <div class="tk-card-head"><div class="tk-card-title" id="userDialogTitle">Novi korisnik</div></div>
+      <div class="tk-dialog-body tk-form" id="userDialogBody"></div>
+      <div class="tk-dialog-actions">
+        <button type="button" class="tk-btn" value="cancel" data-close>Odustani</button>
+        <button type="submit" class="tk-btn tk-btn-primary" id="userDialogSubmit">Sačuvaj</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/js/shell.js?v=20261216-1"></script>
+  <script src="/js/account.js?v=20261216-2"></script>
 </body>
 </html>

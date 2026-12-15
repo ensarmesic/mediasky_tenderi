@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\TenderDraft;
 use App\Services\Offers\CompanyContext;
+use App\Services\TenderAi\AiUsage;
 use App\Services\TenderAi\TenderAiClient;
 use App\Services\TenderAi\TenderAiException;
 use Illuminate\Bus\Queueable;
@@ -36,6 +37,7 @@ class DraftTenderLetterJob implements ShouldQueue
 
         try {
             $result = $ai->draft($draft->analysis, $draft->kind, (string) $draft->instructions, CompanyContext::build());
+            AiUsage::record($result, 'draft', $draft->user_id, $draft->analysis_id);
             $draft->forceFill([
                 'status' => 'completed',
                 'content' => $result->content,

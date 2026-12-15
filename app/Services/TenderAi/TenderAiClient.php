@@ -2,6 +2,7 @@
 
 namespace App\Services\TenderAi;
 
+use App\Models\OfferCheck;
 use App\Models\TenderAnalysis;
 use App\Models\TenderQuestion;
 
@@ -38,6 +39,21 @@ interface TenderAiClient
      */
     public function draft(TenderAnalysis $analysis, string $kind, string $instructions, array $company): TenderAiResult;
 
+    /**
+     * Završna kontrola skenirane ponude (numeracija, parafi, potpisi, pečati, kompletnost, dosljednost).
+     * $context su zahtjevi tendera i podaci firme (OfferCheckSchema::context).
+     *
+     * @throws TenderAiException
+     */
+    public function checkOffer(OfferCheck $check, array $context): TenderAiResult;
+
     /** Briše dokumente analize sa Anthropic servera (ako su tamo). */
     public function forgetDocuments(TenderAnalysis $analysis): void;
+
+    /**
+     * Briše pojedinačne fajlove (npr. skenove ponude) sa Anthropic servera.
+     *
+     * @param  list<\App\Models\OfferCheckFile>  $files
+     */
+    public function forgetFiles(array $files): void;
 }
