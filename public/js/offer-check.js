@@ -465,6 +465,17 @@
   }
 
   function updateTabCount() {
+    const latest = state.checks[0];
+    document.dispatchEvent(new CustomEvent("tk:offercheck", {
+      detail: latest ? {
+        id: latest.id,
+        status: latest.status,
+        verdict: latest.verdict,
+        critical: latest.counts?.critical || 0,
+        major: latest.counts?.major || 0,
+        completed_at: latest.completed_at,
+      } : null,
+    }));
     const tab = document.getElementById("tab-provjera");
     if (!tab) return;
     tab.querySelector(".tk-oc-tabdot")?.remove();

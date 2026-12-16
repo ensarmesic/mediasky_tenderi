@@ -195,6 +195,9 @@ class OfferCheckTest extends TestCase
             ->assertJsonPath('check.result.pages_total', 3)
             ->assertJsonPath('check.result.documents.1.status', 'missing');
         $session->getJson("/api/analyses/{$analysis->id}/offer-checks")->assertJsonCount(1, 'checks');
+        // Status posljednje provjere vidi se i u listi analiza i na pregledu.
+        $session->getJson('/api/analyses')->assertJsonPath('items.0.offer_check.verdict', 'critical')->assertJsonPath('items.0.offer_check.status', 'completed');
+        $session->getJson('/api/overview')->assertJsonPath('recent.0.offer_check.id', $check->id);
         $this->assertEqualsWithDelta(0.014, $analysis->fresh()->cost_usd, 0.0001);
         $this->assertDatabaseHas('ai_usage_logs', ['task' => 'offer_check', 'user_id' => $user->id, 'analysis_id' => $analysis->id]);
         $session->get("/api/analyses/{$analysis->id}/offer-checks/{$check->id}/files/{$check->files->first()->id}")->assertOk();

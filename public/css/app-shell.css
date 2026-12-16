@@ -518,6 +518,7 @@ body.tk-app select:focus {
 .tk-deadline.is-past .tk-strong { color: var(--tk-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--tk-muted) 60%, transparent); }
 .tk-deadline.is-past .tk-small { color: var(--tk-muted); font-style: italic; }
 .tk-badge svg { width: 12px; height: 12px; }
+.tk-offer-step { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--tk-border); }
 .tk-nowrap { white-space: nowrap; }
 .tk-search svg {
   position: absolute;

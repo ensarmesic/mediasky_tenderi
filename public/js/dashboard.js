@@ -54,10 +54,11 @@
     document.getElementById("aiNotice").innerHTML = aiNotice(data.ai, stalled);
 
     document.getElementById("stats").innerHTML = [
-      stat("file", "", "Analizirani tenderi", data.counts.completed),
-      stat("sparkle", "", "Analize u toku", data.counts.in_progress, "AI trošak ovaj mjesec: " + window.Tk.formatUsd(data.ai_cost_month)),
-      stat("calendar", data.counts.upcoming_deadlines ? "is-amber" : "is-green", "Otvoreni rokovi", data.counts.upcoming_deadlines),
-      stat("calculator", "is-green", "Tenderi u kalkulatoru", data.calculator.tenders),
+      stat("file", "", "Analizirani tenderi", data.counts.completed, data.counts.in_progress ? `${data.counts.in_progress} u toku` : "sve analize završene"),
+      stat("calendar", data.counts.upcoming_deadlines ? "is-amber" : "is-green", "Otvoreni rokovi", data.counts.upcoming_deadlines, data.counts.upcoming_deadlines ? "rokovi za ponude" : "nema otvorenih rokova"),
+      stat("sparkle", "is-amber", "AI trošak ovaj mjesec", data.ai_cost_month > 0 ? window.Tk.formatUsd(data.ai_cost_month) : "$0,00",
+        data.ai_budget > 0 ? `${Math.min(100, Math.round((data.ai_cost_month / data.ai_budget) * 100))}% budžeta od $${Number(data.ai_budget).toFixed(0)}` : "procjena iz potrošnje tokena"),
+      stat("calculator", "is-green", "Tenderi u kalkulatoru", data.calculator.tenders, data.calculator.rows ? `${data.calculator.rows} stavki` : ""),
     ].join("");
 
     const upcoming = document.getElementById("upcomingList");
@@ -81,7 +82,7 @@
         return `<li><a class="tk-list-item" href="/analize/${a.id}">
           <span class="tk-stat-icon">${ICONS.file}</span>
           <div class="tk-list-main"><div class="tk-list-title">${escapeHtml(a.title)}</div><div class="tk-list-sub">${escapeHtml(sub)}</div></div>
-          ${statusBadge(a.status)}
+          ${a.status === "completed" && a.offer_check ? window.Tk.offerBadge(a.offer_check) : statusBadge(a.status)}
         </a></li>`;
       }).join("")
       : empty("sparkle", "Još nema analiza", "Ubacite prvu tendersku dokumentaciju i Claude će je analizirati.");

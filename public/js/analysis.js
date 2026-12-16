@@ -344,10 +344,19 @@
 
   window.addEventListener("hashchange", () => selectTab(window.location.hash.slice(1), false));
 
+  // Kartica "Provjera ponude" javlja promjenu statusa; osvježava se "Spremnost ponude" na pregledu.
+  document.addEventListener("tk:offercheck", (event) => {
+    if (!state.analysis || state.analysis.status !== "completed") return;
+    if (JSON.stringify(state.analysis.offer_check || null) === JSON.stringify(event.detail || null)) return;
+    state.analysis.offer_check = event.detail;
+    renderOverview();
+  });
+
   /* Pregled */
 
   function renderOverview() {
     const r = result();
+    const a = state.analysis;
     const o = r.overview;
     const req = counts("requirements");
     const docs = counts("required_documents");
@@ -403,6 +412,11 @@
           ${bar("Uslovi kvalifikacije", req, "uslovi")}
           ${bar("Dokumenti za ponudu", docs, "dokumenti")}
           <p class="tk-small tk-muted">Označavajte stavke kako prikupljate dokaze. Napredak vidi cijeli tim.</p>
+          <div class="tk-offer-step">
+            <div><div class="tk-strong" style="font-size:14px">Provjera skenirane ponude</div>
+            <div class="tk-small tk-muted">${a.offer_check ? (a.offer_check.completed_at ? `Posljednja ${escapeHtml(timeAgo(a.offer_check.completed_at))}` : "Claude pregleda ponudu") : "Kad sklopite ponudu, skenirajte je i provjerite prije predaje"}</div></div>
+            ${a.offer_check ? `<a href="#provjera" data-goto="provjera" style="text-decoration:none">${window.Tk.offerBadge(a.offer_check)}</a>` : '<a href="#provjera" data-goto="provjera" class="tk-btn tk-btn-sm">Provjeri ponudu</a>'}
+          </div>
         </section>
         <section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Ključni rokovi</div><a href="#rokovi" data-goto="rokovi" class="tk-small tk-strong">Svi rokovi</a></div>
           ${upcoming.length ? `<ul class="tk-list">${upcoming.map((d) => `<li class="tk-list-item">${dateTile(d.date_iso)}<div class="tk-list-main"><div class="tk-list-title">${escapeHtml(d.label)}</div><div class="tk-list-sub">${escapeHtml([formatDate(d.date_iso), d.time, relativeDays(d.date_iso)].filter(Boolean).join(" · "))}</div></div></li>`).join("")}</ul>`
@@ -898,7 +912,7 @@
       <div class="tk-card-title">Status tendera</div>
       <div class="tk-form-row">
         <div class="tk-field"><label class="tk-label" for="pipelineStatus">Status</label><select id="pipelineStatus" name="pipeline_status">${options}</select></div>
-        <div class="tk-field"><label class="tk-label" for="offerValue">Vrijednost ponude (KM, bez PDV-a)</label><input id="offerValue" name="offer_value" type="number" min="0" step="0.01" value="${a.offer_value ?? ""}" /></div>
+        <div class="tk-field"><label class="tk-label" for="offerValue">Ponuda bez PDV-a (KM)</label><input id="offerValue" name="offer_value" type="number" min="0" step="0.01" placeholder="0,00" value="${a.offer_value ?? ""}" /></div>
       </div>
       <div class="tk-field"><label class="tk-label" for="pipelineNote">Napomena</label><textarea id="pipelineNote" name="pipeline_note" rows="2" maxlength="2000" placeholder="Npr. predato 14.12. lično na protokol">${escapeHtml(a.pipeline_note || "")}</textarea></div>
       <button type="submit" class="tk-btn tk-btn-sm" style="align-self:flex-end">Sačuvaj status</button>

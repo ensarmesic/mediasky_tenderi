@@ -145,6 +145,24 @@
     return "≈ $" + n.toFixed(2).replace(".", ",");
   }
 
+  /** Oznaka posljednje provjere skenirane ponude (null = nije provjeravana). */
+  function offerBadge(check) {
+    if (!check) return "";
+    if (check.status === "queued" || check.status === "processing") {
+      return '<span class="tk-badge tk-badge-info is-pulsing" title="Claude pregleda skeniranu ponudu">Provjera ponude u toku</span>';
+    }
+    if (check.status === "failed") {
+      return '<span class="tk-badge tk-badge-danger no-dot" title="Provjera ponude nije uspjela">Provjera nije uspjela</span>';
+    }
+    if (check.verdict === "ready") {
+      return '<span class="tk-badge tk-badge-success no-dot" title="Posljednja provjera skenirane ponude">✓ Ponuda spremna</span>';
+    }
+    if (check.verdict === "critical") {
+      return `<span class="tk-badge tk-badge-danger no-dot" title="Posljednja provjera skenirane ponude">Ponuda: ${check.critical} ${plural(check.critical, "kritičan problem", "kritična problema", "kritičnih problema")}</span>`;
+    }
+    return '<span class="tk-badge tk-badge-warning no-dot" title="Posljednja provjera skenirane ponude">Ponuda: za provjeru</span>';
+  }
+
   function dateTile(value) {
     const d = parseDate(value);
     if (!d) return '<div class="tk-date-tile"><b>?</b><small>datum</small></div>';
@@ -435,6 +453,7 @@
     formatNumber,
     formatMoney,
     formatUsd,
+    offerBadge,
     daysUntil,
     relativeDays,
     timeAgo,

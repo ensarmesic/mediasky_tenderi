@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class TenderAnalysis extends Model
 {
@@ -56,6 +57,12 @@ class TenderAnalysis extends Model
         return $this->hasMany(TenderQuestion::class, 'analysis_id')->orderBy('id');
     }
 
+    /** Posljednja provjera skenirane ponude (za status u listama i na pregledu). */
+    public function latestOfferCheck(): HasOne
+    {
+        return $this->hasOne(OfferCheck::class, 'analysis_id')->latestOfMany();
+    }
+
     public function offerChecks(): HasMany
     {
         return $this->hasMany(OfferCheck::class, 'analysis_id')->latest('id');
@@ -77,6 +84,25 @@ class TenderAnalysis extends Model
     }
 
     /** Kratak pregled za liste i dashboard. */
+    /** Status posljednje provjere ponude: null ako je nije bilo. */
+    private function offerCheckSummary(): ?array
+    {
+        $check = $this->latestOfferCheck;
+        if (!$check) {
+            return null;
+        }
+        $counts = $check->result['counts'] ?? [];
+
+        return [
+            'id' => $check->id,
+            'status' => $check->status,
+            'verdict' => $check->result['verdict'] ?? null,
+            'critical' => (int) ($counts['critical'] ?? 0),
+            'major' => (int) ($counts['major'] ?? 0),
+            'completed_at' => $check->completed_at?->toIso8601String(),
+        ];
+    }
+
     public function toSummary(): array
     {
         $result = $this->result ?? [];
@@ -104,6 +130,7 @@ class TenderAnalysis extends Model
             'high_risks' => count(array_filter($result['risks'] ?? [], fn ($r) => ($r['severity'] ?? '') === 'high')),
             'documents_count' => $this->documents_count ?? $this->documents()->count(),
             'cost_usd' => round((float) $this->cost_usd, 4),
+            'offer_check' => $this->offerCheckSummary(),
             'owner' => $this->user?->username,
             'pipeline_status' => $this->pipeline_status ?? 'preparing',
             'offer_value' => $this->offer_value,

@@ -62,7 +62,7 @@ class TenderAnalysisController extends Controller
     public function index(Request $request)
     {
         $user = $this->user($request);
-        $items = TenderAnalysis::with('user')->withCount('documents')
+        $items = TenderAnalysis::with(['user', 'latestOfferCheck'])->withCount('documents')
             ->when(!$user->is_admin, fn ($q) => $q->where('user_id', $user->id))
             ->orderByDesc('id')
             ->limit(500)
@@ -77,7 +77,7 @@ class TenderAnalysisController extends Controller
         $user = $this->user($request);
         $base = TenderAnalysis::query()->when(!$user->is_admin, fn ($q) => $q->where('user_id', $user->id));
 
-        $upcoming = (clone $base)->with('user')->withCount('documents')
+        $upcoming = (clone $base)->with(['user', 'latestOfferCheck'])->withCount('documents')
             ->where('status', TenderAnalysis::STATUS_COMPLETED)
             ->whereDate('submission_deadline', '>=', now()->toDateString())
             ->orderBy('submission_deadline')
@@ -85,7 +85,7 @@ class TenderAnalysisController extends Controller
             ->get()
             ->map(fn (TenderAnalysis $a) => $a->toSummary());
 
-        $recent = (clone $base)->with('user')->withCount('documents')
+        $recent = (clone $base)->with(['user', 'latestOfferCheck'])->withCount('documents')
             ->orderByDesc('id')
             ->limit(6)
             ->get()
@@ -112,6 +112,8 @@ class TenderAnalysisController extends Controller
             'pipeline' => $this->pipelineStats($base),
             // Procijenjena Claude potrošnja ovog mjeseca (USD), da se trošak vidi bez odlaska u Console.
             'ai_cost_month' => round(\App\Services\TenderAi\AiUsage::thisMonth($user->is_admin ? null : $user->id), 2),
+            // Budžet je zajednički za cijelu aplikaciju, pa ga vidi samo administrator.
+            'ai_budget' => $user->is_admin ? \App\Http\Middleware\EnsureAiBudget::budget() : 0,
             'upcoming' => $upcoming,
             'recent' => $recent,
             'documents_attention' => CompanyDocument::all()
