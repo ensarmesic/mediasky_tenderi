@@ -56,6 +56,143 @@ final class OfferDocuments
         return $word;
     }
 
+    /**
+     * Obrazac iz tenderske dokumentacije (šablon iz FormTemplates), popunjen podacima.
+     * Obrazac za cijenu se ponavlja za svaki lot iz kalkulatora, s iznosima tog lota.
+     */
+    public function buildFromTemplate(array $form, array $company, array $tender, ?array $pricing = null): PhpWord
+    {
+        $word = new PhpWord();
+        $word->setDefaultFontName(self::FONT);
+        $word->setDefaultFontSize(11);
+        $word->getSettings()->setThemeFontLang(new \PhpOffice\PhpWord\Style\Language('hr-HR'));
+        $word->getDocInfo()->setCreator($company['name'] ?: 'MediaSky Tenderi');
+        $section = $word->addSection(['marginTop' => 1000, 'marginBottom' => 1000, 'marginLeft' => 1100, 'marginRight' => 1100]);
+
+        $hasPriceTable = in_array('price_table', array_column($form['blocks'], 'type'), true);
+        if ($hasPriceTable && (!$pricing || !$pricing['lots'])) {
+            throw new \InvalidArgumentException('no_pricing');
+        }
+        $discount = (float) ($pricing['discount_percent'] ?? 0);
+        $vatRate = (float) ($pricing['vat_rate'] ?? 17);
+        $inVat = (bool) ($company['in_vat_system'] ?? true);
+
+        if ($hasPriceTable) {
+            $first = true;
+            foreach ($pricing['lots'] as $lot) {
+                if (!$first) {
+                    $section->addPageBreak();
+                }
+                $first = false;
+                $totals = OfferPricing::totals($lot['net'], $discount, $vatRate, $inVat);
+                $label = $lot['label'] ?? ($lot['lot'] !== '' ? 'LOT '.$lot['lot'] : '');
+                $this->templateBlocks($section, $form['blocks'], FormTemplates::values($company, $tender, $totals, $pricing, $label), $lot);
+            }
+
+            return $word;
+        }
+
+        $totals = null;
+        if ($pricing && $pricing['lots']) {
+            $totals = OfferPricing::totals(array_sum(array_column($pricing['lots'], 'net')), $discount, $vatRate, $inVat);
+        }
+        $this->templateBlocks($section, $form['blocks'], FormTemplates::values($company, $tender, $totals, $pricing), null);
+
+        return $word;
+    }
+
+    private function templateBlocks(Section $s, array $blocks, array $values, ?array $lot): void
+    {
+        $fill = fn (string $text) => FormTemplates::fill($text, $values);
+        foreach ($blocks as $block) {
+            switch ($block['type']) {
+                case 'heading':
+                    $this->title($s, $fill($block['text']), 13);
+                    break;
+                case 'paragraph':
+                    foreach (preg_split('/\R/u', $fill($block['text'])) as $line) {
+                        $s->addText($this->x($line), [], ['alignment' => Jc::BOTH, 'spaceAfter' => 80]);
+                    }
+                    break;
+                case 'note':
+                    $s->addText($this->x($fill($block['text'])), ['size' => 8, 'italic' => true]);
+                    break;
+                case 'fields':
+                    $table = $this->table($s);
+                    foreach ($block['rows'] as $row) {
+                        $this->row($table, [$fill($row['label']), $fill($row['value'])], false, [3600, 6100], [true, false]);
+                    }
+                    $s->addTextBreak();
+                    break;
+                case 'checkboxes':
+                    foreach ($block['items'] as $item) {
+                        $s->addText($this->x('☐  '.$fill($item)), [], ['indentation' => ['left' => 400], 'spaceAfter' => 60]);
+                    }
+                    break;
+                case 'table':
+                    $count = max(1, count($block['columns']), ...array_map('count', $block['cells'] ?: [[]]));
+                    $widths = array_fill(0, $count, (int) floor(9700 / $count));
+                    $table = $this->table($s);
+                    if ($block['columns']) {
+                        $this->row($table, array_pad(array_map($fill, $block['columns']), $count, ''), true, $widths);
+                    }
+                    foreach ($block['cells'] as $cells) {
+                        $this->row($table, array_pad(array_map($fill, $cells), $count, ''), false, $widths);
+                    }
+                    $s->addTextBreak();
+                    break;
+                case 'price_table':
+                    $this->templatePriceTable($s, $block, $lot);
+                    break;
+                case 'signature':
+                    $s->addTextBreak(2);
+                    $table = $s->addTable(['layout' => TableStyle::LAYOUT_FIXED]);
+                    $row = $table->addRow();
+                    $row->addCell(4800, ['valign' => 'bottom'])->addText($this->x('Mjesto i datum: '.(trim((string) $values['mjesto']) !== '' ? $values['mjesto'].', ' : '').'____________'));
+                    $right = $row->addCell(4900, ['valign' => 'bottom']);
+                    $right->addText($this->x($fill($block['text']) ?: 'M.P.          Potpis ovlaštenog lica'), [], ['alignment' => Jc::END]);
+                    $right->addText($this->x('_____________________________'), [], ['alignment' => Jc::END]);
+                    $signer = trim($values['firma.ovlasteno_lice'].($values['firma.funkcija'] !== '' ? ', '.$values['firma.funkcija'] : ''), ', ');
+                    $right->addText($this->x($signer), ['size' => 9], ['alignment' => Jc::END]);
+                    break;
+            }
+        }
+    }
+
+    /** Stavke iz kalkulatora u kolonama kako ih traži obrazac iz TD. */
+    private function templatePriceTable(Section $s, array $block, ?array $lot): void
+    {
+        $columns = $block['columns'];
+        $map = $block['price_columns'];
+        $count = max(1, count($columns));
+        $weights = array_map(fn ($kind) => match ($kind) { 'description' => 4, 'code', 'unit' => 0.8, default => 1.2 }, array_pad($map, $count, 'other'));
+        $sumWeights = array_sum($weights);
+        $widths = array_map(fn ($w) => (int) floor(9700 * $w / $sumWeights), $weights);
+        $aligns = array_map(fn ($kind) => match ($kind) { 'qty', 'unit_price', 'amount' => Jc::END, 'code', 'unit' => Jc::CENTER, default => Jc::START }, array_pad($map, $count, 'other'));
+
+        $table = $this->table($s);
+        $this->row($table, $columns, true, $widths);
+        foreach ($lot['sections'] ?? [] as $section) {
+            if (count($lot['sections']) > 1 || $section['title'] !== 'Bez kategorije') {
+                $table->addRow()->addCell(array_sum($widths), ['gridSpan' => $count, 'bgColor' => 'EDEDED'])
+                    ->addText($this->x($section['title']), ['bold' => true, 'size' => 10]);
+            }
+            foreach ($section['rows'] as $row) {
+                $cells = array_map(fn ($kind) => match ($kind) {
+                    'code' => $row['code'],
+                    'description' => $row['description'],
+                    'unit' => $row['unit'],
+                    'qty' => OfferPricing::quantity($row['qty']),
+                    'unit_price' => OfferPricing::money($row['unit_price']),
+                    'amount' => OfferPricing::money($row['amount']),
+                    default => '',
+                }, array_pad($map, $count, 'other'));
+                $this->row($table, $cells, false, $widths, [], null, $aligns);
+            }
+        }
+        $s->addTextBreak();
+    }
+
     /** Dopis (nacrt zahtjeva za pojašnjenje ili žalbe) kao Word dokument. */
     public function letter(string $text): PhpWord
     {
@@ -83,7 +220,7 @@ final class OfferDocuments
         $this->centered($s, $t['title'] ?: self::BLANK, ['bold' => true, 'italic' => true]);
         $s->addTextBreak();
         $this->line($s, 'Broj nabavke: ', $t['number'] ?: self::BLANK);
-        $this->line($s, 'Broj obavještenja sa Portala JN: ', self::BLANK);
+        $this->line($s, 'Broj obavještenja sa Portala JN: ', ($t['notice_number'] ?? '') ?: self::BLANK);
         $s->addTextBreak();
         $this->bold($s, 'UGOVORNI ORGAN:');
         $s->addText($this->x($t['authority'] ?: self::BLANK));
@@ -119,7 +256,7 @@ final class OfferDocuments
         $s->addTextBreak();
 
         $this->title($s, 'IZJAVA PONUĐAČA', 12);
-        $s->addText($this->x('U postupku javne nabavke, koji ste pokrenuli i koji je objavljen na Portalu javnih nabavki, broj obavještenja o nabavci '.self::BLANK.', od '.self::BLANK.', dostavljamo ponudu i izjavljujemo sljedeće:'), [], ['alignment' => Jc::BOTH]);
+        $s->addText($this->x('U postupku javne nabavke, koji ste pokrenuli i koji je objavljen na Portalu javnih nabavki, broj obavještenja o nabavci '.(($t['notice_number'] ?? '') ?: self::BLANK).', od '.(self::date($t['notice_date'] ?? '') ?: self::BLANK).', dostavljamo ponudu i izjavljujemo sljedeće:'), [], ['alignment' => Jc::BOTH]);
         $this->numbered($s, 1, 'U skladu sa sadržajem i zahtjevima iz tenderske dokumentacije, ovom izjavom prihvatamo njene odredbe u cijelosti, bez ikakvih rezervi ili ograničenja.');
         $this->numbered($s, 2, 'Ovom ponudom odgovaramo zahtjevima iz tenderske dokumentacije za izvršenje predmeta nabavke u skladu sa uslovima utvrđenim u tenderskoj dokumentaciji, kriterijima i utvrđenim rokovima, bez ikakvih rezervi ili ograničenja.');
         $this->numbered($s, 3, 'Cijena naše ponude iznosi:');
@@ -358,6 +495,9 @@ final class OfferDocuments
         if ($t['authority']) {
             $parts[] = 'koji provodi ugovorni organ '.$t['authority'];
         }
+        if (!empty($t['notice_number'])) {
+            $parts[] = 'broj obavještenja na Portalu javnih nabavki '.$t['notice_number'];
+        }
 
         return implode(', ', $parts);
     }
@@ -426,6 +566,12 @@ final class OfferDocuments
         $s->addTextBreak();
         $s->addText($this->x('Ovjera nadležnog organa (notar ili organ uprave):'), ['bold' => true, 'size' => 10]);
         $s->addText($this->x('Potpis i pečat nadležnog organa: _____________________________          M.P.'), ['size' => 10]);
+    }
+
+    /** "2026-11-16" -> "16.11.2026."; prazno za nepoznat datum. */
+    public static function date(string $iso): string
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $iso, $m) ? "{$m[3]}.{$m[2]}.{$m[1]}." : '';
     }
 
     /** Escape za Word XML (PhpWord ne escapira automatski u svim verzijama). */

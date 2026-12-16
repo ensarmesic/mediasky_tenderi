@@ -990,6 +990,7 @@ a.tk-list-item:hover { background: var(--tk-surface-2); }
   border-bottom: 1px solid var(--tk-border);
   margin-bottom: 20px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
 .tk-tab {

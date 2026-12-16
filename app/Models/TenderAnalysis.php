@@ -36,6 +36,8 @@ class TenderAnalysis extends Model
         'completed_at' => 'datetime',
         'input_tokens' => 'integer',
         'cost_usd' => 'float',
+        'form_templates' => 'array',
+        'forms_extracted_at' => 'datetime',
         'output_tokens' => 'integer',
         'offer_value' => 'float',
         'assessment' => 'array',

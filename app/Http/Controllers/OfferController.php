@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ExtractFormsJob;
 use App\Models\CompanyProfile;
 use App\Models\TenderAnalysis;
 use App\Models\User;
+use App\Services\Offers\FormTemplates;
 use App\Services\Offers\OfferDocuments;
 use App\Services\Offers\OfferPricing;
 use App\Services\TenderAi\TenderAnalysisSchema;
@@ -43,8 +45,33 @@ class OfferController extends Controller
         $state = $this->calculatorTender($request, $analysis);
         $pricing = $state ? OfferPricing::fromTenderState($state) : null;
 
+        $templates = $this->templates($analysis);
+        $byKey = [];
+        foreach ($templates as $index => $template) {
+            if ($template['key'] !== 'other') {
+                $byKey[$template['key']] ??= $index;
+            }
+        }
+
         return response()->json([
-            'forms' => collect(OfferDocuments::FORMS)->map(fn ($f, $key) => ['key' => $key, 'label' => $f[0]])->values(),
+            'forms' => collect(OfferDocuments::FORMS)->map(fn ($f, $key) => [
+                'key' => $key,
+                'label' => $f[0],
+                'td' => isset($byKey[$key]) ? ['index' => $byKey[$key], 'name' => $templates[$byKey[$key]]['name'], 'source' => $templates[$byKey[$key]]['source']] : null,
+            ])->values(),
+            'td_forms' => collect($templates)->filter(fn ($t) => $t['key'] === 'other')->map(fn ($t, $index) => [
+                'key' => 'td-'.$index,
+                'label' => $t['name'],
+                'source' => $t['source'],
+                'needs_pricing' => in_array('price_table', array_column($t['blocks'], 'type'), true),
+            ])->values(),
+            'templates' => [
+                'status' => $analysis->forms_status,
+                'error' => $analysis->forms_error,
+                'extracted_at' => $analysis->forms_extracted_at?->toIso8601String(),
+                'count' => count($templates),
+                'notes' => $analysis->form_templates['notes'] ?? '',
+            ],
             'missing_profile' => $profile->missingForForms(),
             'profile_labels' => array_intersect_key(CompanyProfile::FIELDS, array_flip($profile->missingForForms())),
             'calculator' => $pricing ? [
@@ -59,18 +86,21 @@ class OfferController extends Controller
 
     public function download(Request $request, int $id, string $form)
     {
-        abort_unless(isset(OfferDocuments::FORMS[$form]), 404);
         $analysis = $this->findAnalysis($request, $id);
+        $template = $this->templateFor($analysis, $form, $request->query('variant') === 'model');
+        abort_unless($template !== null || isset(OfferDocuments::FORMS[$form]), 404);
         [$company, $tender, $pricing] = $this->context($request, $analysis);
-        if ($form === 'cijena' && !$pricing) {
+        $needsPricing = $template ? in_array('price_table', array_column($template['blocks'], 'type'), true) : $form === 'cijena';
+        if ($needsPricing && !$pricing) {
             return response()->json([
                 'error' => 'no_calculation',
                 'message' => 'Za obrazac za cijenu prvo prebacite stavke u kalkulator i unesite cijene.',
             ], 422);
         }
 
-        $path = $this->render($form, $company, $tender, $pricing);
-        $filename = OfferDocuments::FORMS[$form][1].'-'.Str::slug(Str::limit($tender['title'] ?: 'tender', 50, '')).'.docx';
+        $path = $template ? $this->renderTemplate($template, $company, $tender, $pricing) : $this->render($form, $company, $tender, $pricing);
+        $slug = $template && !isset(OfferDocuments::FORMS[$form]) ? Str::slug(Str::limit($template['name'], 60, '')) : OfferDocuments::FORMS[$form][1];
+        $filename = $slug.'-'.Str::slug(Str::limit($tender['title'] ?: 'tender', 50, '')).'.docx';
 
         return response()->download($path, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -89,12 +119,23 @@ class OfferController extends Controller
         $temp = [];
         $number = 0;
         foreach (OfferDocuments::FORMS as $form => [$label, $slug]) {
-            if ($form === 'cijena' && !$pricing) {
+            $template = $this->templateFor($analysis, $form);
+            $needsPricing = $template ? in_array('price_table', array_column($template['blocks'], 'type'), true) : $form === 'cijena';
+            if ($needsPricing && !$pricing) {
                 continue;
             }
-            $path = $this->render($form, $company, $tender, $pricing);
+            $path = $template ? $this->renderTemplate($template, $company, $tender, $pricing) : $this->render($form, $company, $tender, $pricing);
             $temp[] = $path;
             $zip->addFile($path, sprintf('%02d-%s.docx', ++$number, $slug));
+        }
+        // Dodatni obrasci koje traži ova TD (izjave, potvrde i slično).
+        foreach ($this->templates($analysis) as $template) {
+            if ($template['key'] !== 'other' || (in_array('price_table', array_column($template['blocks'], 'type'), true) && !$pricing)) {
+                continue;
+            }
+            $path = $this->renderTemplate($template, $company, $tender, $pricing);
+            $temp[] = $path;
+            $zip->addFile($path, sprintf('%02d-%s.docx', ++$number, Str::slug(Str::limit($template['name'], 60, '')) ?: 'obrazac'));
         }
         $zip->close();
         foreach ($temp as $path) {
@@ -160,6 +201,54 @@ class OfferController extends Controller
         return response()->json(['suggestions' => (object) $suggestions]);
     }
 
+    /** Claude izdvaja obrasce iz tenderske dokumentacije (jednom po tenderu). */
+    public function extract(Request $request, int $id)
+    {
+        $analysis = $this->findAnalysis($request, $id);
+        if (in_array($analysis->forms_status, ['queued', 'processing'], true)) {
+            return response()->json(['error' => 'forms_busy', 'message' => 'Obrasci se već izdvajaju.'], 409);
+        }
+        $analysis->forceFill(['forms_status' => 'queued', 'forms_error' => null])->save();
+        ExtractFormsJob::dispatch($analysis->id, $this->user($request)->id);
+
+        return response()->json(['status' => $analysis->fresh()->forms_status]);
+    }
+
+    /** @return array<int, array> šabloni obrazaca iz TD (prazno ako nisu izdvojeni) */
+    private function templates(TenderAnalysis $analysis): array
+    {
+        $forms = $analysis->form_templates['forms'] ?? [];
+
+        return is_array($forms) ? $forms : [];
+    }
+
+    /** Šablon iz TD za standardni obrazac ili "td-N" za dodatni; null = koristi se model. */
+    private function templateFor(TenderAnalysis $analysis, string $form, bool $preferModel = false): ?array
+    {
+        $templates = $this->templates($analysis);
+        if (preg_match('/^td-(\d+)$/', $form, $m)) {
+            return $templates[(int) $m[1]] ?? null;
+        }
+        if ($preferModel) {
+            return null;
+        }
+        foreach ($templates as $template) {
+            if ($template['key'] === $form) {
+                return $template;
+            }
+        }
+
+        return null;
+    }
+
+    private function renderTemplate(array $template, array $company, array $tender, ?array $pricing): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'tk_docx_');
+        $this->documents->save($this->documents->buildFromTemplate($template, $company, $tender, $pricing), $path);
+
+        return $path;
+    }
+
     private function render(string $form, array $company, array $tender, ?array $pricing): string
     {
         $path = tempnam(sys_get_temp_dir(), 'tk_docx_');
@@ -203,14 +292,52 @@ class OfferController extends Controller
             }
         }
 
+        [$noticeNumber, $noticeDate] = self::portalNotice($result);
+
+        // Broj postupka bez dodatka "(broj obavještenja na portalu: ...)": broj obavještenja ima svoje polje.
+        $number = trim(preg_replace('/\s*[(,;]?\s*broj obavje[sš]tenja[^)]*\)?\s*$/iu', '', $result['overview']['procurement_number']) ?? '');
+
         return [
             'title' => $result['overview']['title'] ?: $analysis->title,
-            'number' => $result['overview']['procurement_number'],
+            'number' => $number !== '' ? $number : $result['overview']['procurement_number'],
             'authority' => $result['overview']['contracting_authority'],
+            'notice_number' => $noticeNumber,
+            'notice_date' => $noticeDate,
             'lots' => $result['overview']['lots'],
             'validity_days' => $validity,
             'documents' => $documents,
         ];
+    }
+
+    /**
+     * Broj i datum obavještenja s Portala JN: iz posebnih polja analize, a za starije analize iz teksta
+     * broja postupka (npr. "... broj obavještenja na portalu: 719-1-3-144/26") i roka "Objava obavještenja".
+     *
+     * @return array{0: string, 1: string} broj i datum (YYYY-MM-DD)
+     */
+    public static function portalNotice(array $result): array
+    {
+        $overview = $result['overview'] ?? [];
+        $number = trim((string) ($overview['portal_notice_number'] ?? ''));
+        if ($number === '') {
+            $haystack = ($overview['procurement_number'] ?? '').' '.($overview['title'] ?? '');
+            if (preg_match('~\b\d{2,5}-\d-\d-\d{1,5}(?:-\d{1,4}){0,3}/\d{2}\b~u', $haystack, $m)) {
+                $number = $m[0];
+            }
+        }
+        $date = trim((string) ($overview['notice_date_iso'] ?? ''));
+        if (!TenderAnalysisSchema::isIsoDate($date)) {
+            $date = '';
+            foreach ($result['deadlines'] ?? [] as $deadline) {
+                if (preg_match('/objav/iu', ($deadline['label'] ?? '').' '.($deadline['description'] ?? ''))
+                    && TenderAnalysisSchema::isIsoDate((string) ($deadline['date_iso'] ?? ''))) {
+                    $date = $deadline['date_iso'];
+                    break;
+                }
+            }
+        }
+
+        return [$number, $date];
     }
 
     /** Tender iz kalkulatora korisnika koji je nastao uvozom iz ove analize (ili ima isti naziv). */

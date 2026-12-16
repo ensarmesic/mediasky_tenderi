@@ -51,6 +51,13 @@ return [
         'offer_check_model' => env('ANTHROPIC_OFFER_CHECK_MODEL', 'claude-sonnet-5-5'),
         'offer_check_effort' => env('ANTHROPIC_OFFER_CHECK_EFFORT', 'medium'),
         'offer_check_max_tokens' => (int) env('ANTHROPIC_OFFER_CHECK_MAX_TOKENS', 64000),
+        // Izdvajanje obrazaca iz TD (prepisivanje teksta): Sonnet s niskim effortom je dovoljan.
+        // Model i effort trebaju biti isti kao za analizu: tada izdvajanje čita dokumentaciju iz keša analize.
+        'forms_model' => env('ANTHROPIC_FORMS_MODEL', env('ANTHROPIC_ANALYSIS_MODEL', 'claude-sonnet-5-5')),
+        'forms_effort' => env('ANTHROPIC_FORMS_EFFORT', env('ANTHROPIC_ANALYSIS_EFFORT', 'medium')),
+        // Obrasci iz TD se izdvajaju automatski odmah nakon analize.
+        'auto_forms' => filter_var(env('ANTHROPIC_AUTO_FORMS', true), FILTER_VALIDATE_BOOL),
+        'forms_max_tokens' => (int) env('ANTHROPIC_FORMS_MAX_TOKENS', 32000),
         // Mjesečni AI budžet u USD; kad se dostigne, novi Claude zahtjevi se odbijaju (0 = bez ograničenja).
         'monthly_budget_usd' => (float) env('ANTHROPIC_MONTHLY_BUDGET_USD', 0),
         'analysis_max_tokens' => (int) env('ANTHROPIC_ANALYSIS_MAX_TOKENS', 64000),

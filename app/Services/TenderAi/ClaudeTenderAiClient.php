@@ -17,6 +17,7 @@ use Anthropic\Core\FileParam;
 use Anthropic\Lib\Credentials\DefaultCredentials;
 use Anthropic\Lib\Streaming\MessageAccumulator;
 use App\Models\OfferCheck;
+use App\Services\Offers\FormTemplates;
 use App\Models\OfferCheckFile;
 use App\Models\TenderAnalysis;
 use App\Models\TenderDocument;
@@ -59,7 +60,8 @@ class ClaudeTenderAiClient implements TenderAiClient
         $documents = $analysis->documents()->get();
 
         return $this->withFreshFilesOnFailure($documents, function () use ($documents) {
-            $content = $this->documentBlocks($documents, cacheLast: false);
+            // Dokumentacija ide u keš: izdvajanje obrazaca odmah poslije analize čita je iz keša (~10% cijene).
+            $content = $this->documentBlocks($documents, cacheLast: true);
             $content[] = ['type' => 'text', 'text' => TenderAnalysisSchema::analysisInstruction(count($documents))
                 ."\n\n".TenderAnalysisSchema::outputFormatInstruction()];
 
@@ -166,6 +168,31 @@ class ClaudeTenderAiClient implements TenderAiClient
         }
 
         return $this->result($text, $message);
+    }
+
+    public function extractForms(TenderAnalysis $analysis): TenderAiResult
+    {
+        $documents = $analysis->documents()->get();
+
+        return $this->withFreshFilesOnFailure($documents, function () use ($documents) {
+            // Isti početak zahtjeva kao analiza (sistemska uputa + dokumenti s keš oznakom), pa se dokumentacija
+            // čita iz keša kada se obrasci izdvajaju odmah nakon analize.
+            $content = $this->documentBlocks($documents, cacheLast: true);
+            $content[] = ['type' => 'text', 'text' => FormTemplates::instruction()];
+            $message = $this->stream(
+                task: 'forms',
+                maxTokens: (int) ($this->config['forms_max_tokens'] ?? 32000),
+                system: TenderAnalysisSchema::systemPrompt(),
+                messages: [['role' => 'user', 'content' => $content]],
+                outputConfig: ['effort' => $this->effort('forms')],
+            );
+            $decoded = self::decodeJsonObject($this->text($message));
+            if ($decoded === null) {
+                throw new TenderAiException('invalid_output');
+            }
+
+            return $this->result(FormTemplates::normalize($decoded), $message);
+        });
     }
 
     public function checkOffer(OfferCheck $check, array $context): TenderAiResult

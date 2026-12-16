@@ -265,6 +265,7 @@
         ${step(`Dokumenti primljeni (${state.documents.length})`, "is-done")}
         ${step("Claude čita dokumentaciju, tabele i obrasce", processing ? "is-active" : "")}
         ${step("Izdvajanje uslova, dokumenata, rokova i predmjera", "")}
+        ${step("Obrasci iz TD, spremni za popunjavanje", "")}
         ${step("Checklista spremna", "")}
       </div>
       ${elapsed ? `<div class="tk-small tk-muted">Proteklo vrijeme: <span id="elapsed">${elapsed}</span></div>` : ""}
@@ -794,6 +795,7 @@
     }
     state.offerLoaded = true;
     renderOffer();
+    pollForms();
   }
 
   function offerQuery() {
@@ -801,6 +803,42 @@
     const discount = panel?.querySelector("#offerDiscount")?.value || "0";
     const days = panel?.querySelector("#offerPaymentDays")?.value || "";
     return `?discount=${encodeURIComponent(discount.replace(",", "."))}&payment_days=${encodeURIComponent(days)}`;
+  }
+
+  /** Osvježava pregled obrazaca dok Claude izdvaja obrasce iz TD. */
+  function pollForms() {
+    clearTimeout(state.formsTimer);
+    const status = state.offer?.templates?.status;
+    if (status !== "queued" && status !== "processing") return;
+    state.formsTimer = setTimeout(async () => {
+      try {
+        state.offer = await api(`/api/analyses/${ANALYSIS_ID}/forms`);
+        renderOffer();
+        if (state.offer.templates?.status === "completed") showToast(`Izdvojeno obrazaca iz TD: ${state.offer.templates.count}.`, "success");
+      } catch {
+        /* pokušaj ponovo */
+      }
+      pollForms();
+    }, 4000);
+  }
+
+  function templatesCard(t) {
+    const busy = t.status === "queued" || t.status === "processing";
+    let body;
+    if (busy) {
+      body = '<div class="tk-row" style="gap:10px"><span class="tk-spinner"></span><span class="tk-small">Claude čita obrasce iz tenderske dokumentacije… obično 1 do 3 minute.</span></div>';
+    } else if (t.status === "completed") {
+      body = `<div class="tk-small">${t.count ? `Izdvojeno <b>${t.count}</b> ${plural(t.count, "obrazac", "obrasca", "obrazaca")} iz TD${t.extracted_at ? `, ${escapeHtml(timeAgo(t.extracted_at))}` : ""}. Preuzeti obrasci prate tekst i kolone ugovornog organa i popunjavaju se automatski.` : "U tenderskoj dokumentaciji nisu pronađeni posebni obrasci: koriste se modeli Agencije."}</div>
+        ${t.notes ? `<div class="tk-small tk-muted">${escapeHtml(t.notes)}</div>` : ""}
+        <button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-extract-forms style="align-self:flex-start">${ICONS.refresh}<span>Izdvoji ponovo</span></button>`;
+    } else {
+      body = `${t.status === "failed" ? `<div class="tk-alert tk-alert-danger" style="padding:10px 12px">${ICONS.alert}<div class="tk-small">${escapeHtml(t.error || "Izdvajanje nije uspjelo.")}</div></div>` : ""}
+        <p class="tk-small" style="margin:0">Claude pročita obrasce iz ove tenderske dokumentacije (tačan tekst, polja i kolone obrasca za cijenu), a aplikacija ih popunjava podacima firme, tendera i kalkulatora. Ako TD nema svoj obrazac, ostaje model Agencije.</p>
+        <p class="tk-small tk-muted" style="margin:0">Kod novih analiza ovo se radi automatski, odmah uz analizu. Ova analiza je urađena prije toga, pa obrasce možete izdvojiti ovdje.</p>
+        <button type="button" class="tk-btn tk-btn-primary" data-extract-forms>${ICONS.sparkle}<span>Izdvoji obrasce iz TD</span></button>
+        <p class="tk-small tk-muted" style="margin:0">Jednom po tenderu, okvirno $0,20–0,40. Preuzimanje obrazaca poslije je besplatno.</p>`;
+    }
+    return `<section class="tk-card tk-card-body tk-stack" style="gap:12px"><div class="tk-card-title">Obrasci iz tenderske dokumentacije</div>${body}</section>`;
   }
 
   function renderOffer() {
@@ -818,10 +856,17 @@
     }
     const calc = o.calculator;
     const missing = o.missing_profile || [];
+    const formRow = (key, label, sub, badge, disabled, modelLink) => `<div class="tk-doc-row"><span class="tk-file-icon is-docx">doc</span>
+        <div class="tk-list-main"><div class="tk-list-title">${escapeHtml(label)} ${badge}</div>${sub ? `<div class="tk-list-sub">${sub}</div>` : ""}</div>
+        ${modelLink ? `<a class="tk-small tk-muted tk-nowrap" data-form-link="${key}" data-variant="model" href="/api/analyses/${ANALYSIS_ID}/forms/${key}" title="Standardni model Agencije za javne nabavke">model</a>` : ""}
+        <a class="tk-btn tk-btn-sm${disabled ? " is-disabled" : ""}" data-form-link="${key}" href="/api/analyses/${ANALYSIS_ID}/forms/${key}"${disabled ? ' aria-disabled="true" tabindex="-1"' : ""}>${ICONS.download}<span>Preuzmi .docx</span></a></div>`;
     const forms = o.forms.map((f) => {
       const disabled = f.key === "cijena" && !calc;
-      return `<div class="tk-doc-row"><span class="tk-file-icon is-docx">doc</span><div class="tk-list-main"><div class="tk-list-title">${escapeHtml(f.label)}</div>${disabled ? '<div class="tk-list-sub">Potrebna je kalkulacija s cijenama</div>' : ""}</div>
-        <a class="tk-btn tk-btn-sm${disabled ? " is-disabled" : ""}" data-form-link="${f.key}" href="/api/analyses/${ANALYSIS_ID}/forms/${f.key}"${disabled ? ' aria-disabled="true" tabindex="-1"' : ""}>${ICONS.download}<span>Preuzmi .docx</span></a></div>`;
+      const sub = disabled ? "Potrebna je kalkulacija s cijenama" : f.td ? `Prema obrascu iz TD: ${escapeHtml(f.td.name)}${f.td.source ? ` · ${escapeHtml(f.td.source)}` : ""}` : "";
+      return formRow(f.key, f.label, sub, f.td ? '<span class="tk-badge tk-badge-brand no-dot">Iz TD</span>' : "", disabled, Boolean(f.td));
+    }).join("") + (o.td_forms || []).map((f) => {
+      const disabled = f.needs_pricing && !calc;
+      return formRow(f.key, f.label, disabled ? "Potrebna je kalkulacija s cijenama" : escapeHtml(f.source || "Dodatni obrazac koji traži ova tenderska dokumentacija"), '<span class="tk-badge tk-badge-info no-dot">Dodatni iz TD</span>', disabled, false);
     }).join("");
     panel.innerHTML = `<div class="tk-split">
       <section class="tk-card">
@@ -830,6 +875,7 @@
         ${forms}
       </section>
       <aside class="tk-stack" style="gap:20px">
+        ${templatesCard(o.templates || {})}
         ${missing.length ? `<div class="tk-alert tk-alert-warning">${ICONS.alert}<div><strong>Podaci firme nisu potpuni</strong>Nedostaje: ${missing.map((k) => escapeHtml(o.profile_labels?.[k] || k)).join(", ")}. <a href="/firma">Dopunite podatke firme</a>.</div></div>` : ""}
         <section class="tk-card tk-card-body tk-stack" style="gap:12px">
           <div class="tk-card-title">Cijene iz kalkulatora</div>
@@ -845,7 +891,7 @@
         </section>
         <section class="tk-card tk-card-body tk-stack" style="gap:8px">
           <div class="tk-card-title">Prije predaje</div>
-          <p class="tk-small">Obrasci prate modele iz Uputstva Agencije za javne nabavke. Ako tenderska dokumentacija ima svoj obrazac s drugačijim tekstom, koristite obrazac iz TD.</p>
+          <p class="tk-small">Obrasci označeni "Iz TD" prate tekst ugovornog organa; ostali prate modele iz Uputstva Agencije za javne nabavke. Prije potpisivanja uporedite obrasce s TD, posebno nakon izmjena TD.</p>
           <p class="tk-small">Izjave iz čl. 45 i čl. 52 ovjeravaju se kod notara ili nadležnog organa uprave i ne smiju biti starije od datuma objave obavještenja o nabavci.</p>
         </section>
       </aside>
@@ -859,7 +905,22 @@
       event.preventDefault();
       return;
     }
-    link.href = `${link.href.split("?")[0]}${offerQuery()}`;
+    link.href = `${link.href.split("?")[0]}${offerQuery()}${link.dataset.variant === "model" ? "&variant=model" : ""}`;
+  });
+
+  els.content.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-extract-forms]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      await api(`/api/analyses/${ANALYSIS_ID}/forms/extract`, { method: "POST" });
+      state.offer = await api(`/api/analyses/${ANALYSIS_ID}/forms`);
+      renderOffer();
+      pollForms();
+    } catch (error) {
+      button.disabled = false;
+      showToast(error.message, "error");
+    }
   });
 
   /* Procjena učešća (Claude) */

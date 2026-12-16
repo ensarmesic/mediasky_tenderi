@@ -52,7 +52,7 @@ PROMPT;
 Analiziraj priloženu tendersku dokumentaciju ({$documentCount} dokument(a)) i izdvoji sve što ponuđač mora znati i ispuniti da bi ponuda bila prihvatljiva i konkurentna.
 
 Zahtjevi po poljima:
-- overview: osnovni podaci postupka. U "e_auction" napiši da li se održava e-aukcija; u "lots" navedi sve lotove (ako nema lotova, prazna lista).
+- overview: osnovni podaci postupka. U "e_auction" napiši da li se održava e-aukcija; u "lots" navedi sve lotove (ako nema lotova, prazna lista). U "portal_notice_number" upiši samo broj obavještenja o nabavci s Portala javnih nabavki (npr. "719-1-3-144/26"), a u "notice_date_iso" datum objave obavještenja; ako nisu navedeni, prazan string.
 - executive_summary: 4 do 7 rečenica: šta se nabavlja, ključni uslovi, rokovi i najveći rizici za ponuđača.
 - amendments: svaka izmjena, ispravka ili pojašnjenje TD koje je u dokumentaciji, s datumom i opisom šta se promijenilo (npr. novi rok za ponude, novi obrazac za cijenu). Ako ih nema, prazna lista.
 - deadlines: svi rokovi i termini, s izmjenama već primijenjenim (rok za ponude, otvaranje ponuda, pojašnjenja, obilazak lokacije, e-aukcija, rok izvođenja ili isporuke, važenje ponude, dostava dokaza izabranog ponuđača, garancija za izvršenje). Za rok za predaju ponuda postavi kind "submission". Ako je poznat datum objave obavještenja ili izmjene TD, dodaj i rok za žalbu (kind "appeal", deset dana od objave, čl. 101 st. (1) ZJN).
@@ -190,6 +190,8 @@ PROMPT;
                 'title' => $string,
                 'contracting_authority' => $string,
                 'procurement_number' => $string,
+                'portal_notice_number' => $string,
+                'notice_date_iso' => $string,
                 'procedure_type' => $string,
                 'procurement_type' => $string,
                 'subject' => $string,

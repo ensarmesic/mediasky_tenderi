@@ -71,7 +71,7 @@ class AccountController extends Controller
 
         $config = config('services.anthropic', []);
         $tasks = [];
-        foreach (['analysis' => 'Analiza dokumentacije', 'question' => 'Pitanja o tenderu', 'assessment' => 'Procjena učešća', 'draft' => 'Nacrti dopisa', 'offer_check' => 'Provjera ponude'] as $task => $label) {
+        foreach (['analysis' => 'Analiza dokumentacije', 'question' => 'Pitanja o tenderu', 'assessment' => 'Procjena učešća', 'draft' => 'Nacrti dopisa', 'offer_check' => 'Provjera ponude', 'forms' => 'Obrasci iz TD'] as $task => $label) {
             $tasks[] = [
                 'task' => $task,
                 'label' => $label,

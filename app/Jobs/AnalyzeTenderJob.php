@@ -61,9 +61,18 @@ class AnalyzeTenderJob implements ShouldQueue
             ])->save();
         } catch (TenderAiException $e) {
             $this->markFailed($analysis, $e->errorCode, $e->userMessage());
+
+            return;
         } catch (\Throwable $e) {
             Log::error('Analiza tendera nije uspjela', ['analysis' => $analysis->id, 'exception' => $e]);
             $this->markFailed($analysis, 'internal', 'Došlo je do neočekivane greške tokom analize. Pokušajte ponovo.');
+
+            return;
+        }
+
+        // Obrasci iz TD odmah nakon analize: dokumentacija je još u kešu, pa je izdvajanje višestruko jeftinije.
+        if (config('services.anthropic.auto_forms', true)) {
+            ExtractFormsJob::run($analysis->fresh(), $ai, $analysis->user_id);
         }
     }
 
