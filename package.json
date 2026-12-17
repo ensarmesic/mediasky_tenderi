@@ -4,7 +4,7 @@
     "scripts": {
         "dev": "vite",
         "build": "vite build",
-        "test:js": "node --test tests/js/pdf-fill.test.mjs"
+        "test:js": "node --test tests/js/calculator.test.mjs tests/js/pdf-fill.test.mjs"
     },
     "devDependencies": {
         "axios": "^1.6.4",
