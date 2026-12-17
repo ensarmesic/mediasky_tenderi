@@ -138,8 +138,13 @@ body.tk-app [hidden] { display: none !important; }
 .tk-nav-logo {
   height: 30px;
   width: auto;
+  aspect-ratio: 395 / 112; /* prostor za logo je rezervisan prije učitavanja slike, pa se navigacija ne pomjera */
   display: block;
 }
+/* Mjesto za vertikalni scrollbar je uvijek rezervisano: sadržaj se ne pomjera između kratkih i dugih stranica. */
+html:has(body.tk-app) { scrollbar-gutter: stable; }
+/* Navigaciju iscrtava shell.js; visina je rezervisana unaprijed da sadržaj ispod ne skoči. */
+body.tk-app #tkNav { min-height: var(--tk-nav-h); }
 
 /* Noćni režim: posvijetljena verzija logotipa umjesto bijele podloge */
 .tk-logo-dark { display: none; }
@@ -239,6 +244,16 @@ body.theme-dark .tk-logo-dark { display: block; }
 .tk-user-meta { display: flex; flex-direction: column; line-height: 1.2; }
 .tk-user-name { font-weight: 700; font-size: 13px; color: var(--tk-text); }
 .tk-user-role { font-size: 11.5px; color: var(--tk-muted); }
+
+/* Srednji ekrani (laptop): manje razmaka, bez natpisa aplikacije pored loga, pa sve stavke stanu. */
+@media (max-width: 1200px) {
+  .tk-nav { gap: 12px; padding: 0 16px; }
+  .tk-nav-app { display: none; }
+  .tk-nav-link { padding: 0 10px; gap: 6px; }
+}
+@media (max-width: 1080px) {
+  .tk-user-meta { display: none; }
+}
 
 @media (max-width: 980px) {
   .tk-nav { gap: 10px; padding: 0 12px; }
@@ -709,7 +724,7 @@ body.tk-app .tk-search input { padding-left: 34px; }
 }
 
 .tk-login-hero > * { position: relative; z-index: 1; }
-.tk-login-logo { height: 48px; width: auto; align-self: flex-start; }
+.tk-login-logo { height: 48px; width: auto; aspect-ratio: 395 / 112; align-self: flex-start; }
 body.tk-app .tk-login-hero h1 { color: #fff; font-size: 38px; max-width: 540px; }
 .tk-login-hero p.tk-lead { color: #bcd2e6; font-size: 16px; max-width: 520px; margin-top: 14px; }
 
@@ -986,20 +1001,18 @@ a.tk-list-item:hover { background: var(--tk-surface-2); }
 
 .tk-tabs {
   display: flex;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 0;
   border-bottom: 1px solid var(--tk-border);
   margin-bottom: 20px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
 }
 .tk-tab {
   all: unset;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 11px 11px;
+  gap: 6px;
+  padding: 11px 8px;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--tk-muted);
@@ -1445,6 +1458,47 @@ body.tk-calculator .tk-calc-banner[hidden] { display: none; }
    ========================================================================== */
 
 /* ==========================================================================
+   Zaduženja, izmjene TD, otvaranje ponuda, kalendar
+   ========================================================================== */
+.tk-assignee {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 4px; border-radius: 999px;
+  border: 1px solid var(--tk-border); background: var(--tk-surface-2); color: var(--tk-text-2);
+  font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.tk-assignee:hover { border-color: var(--tk-brand); }
+.tk-assignee-avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--tk-brand); color: #fff; font-size: 10px; }
+.tk-assignee.is-soon { border-color: color-mix(in srgb, var(--tk-warning) 55%, transparent); background: var(--tk-warning-soft); color: var(--tk-warning); }
+.tk-assignee.is-late { border-color: color-mix(in srgb, var(--tk-danger) 55%, transparent); background: var(--tk-danger-soft); color: var(--tk-danger); }
+.tk-assign-editor {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
+  padding: 12px; margin-top: 4px; border-radius: 10px; background: var(--tk-surface-2); border: 1px solid var(--tk-border);
+}
+.tk-assign-editor[hidden] { display: none; }
+.tk-assign-editor .tk-field { flex: 1 1 180px; }
+
+.tk-changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tk-change { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; }
+.tk-change-icon { flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--tk-surface-3); color: var(--tk-text-2); }
+.tk-change-icon svg { width: 15px; height: 15px; }
+.tk-change.is-deadline .tk-change-icon, .tk-change.is-deadline_added .tk-change-icon { background: var(--tk-warning-soft); color: var(--tk-warning); }
+.tk-change.is-requirement_added .tk-change-icon, .tk-change.is-document_added .tk-change-icon { background: var(--tk-info-soft); color: var(--tk-info); }
+.tk-change.is-requirement_removed .tk-change-icon, .tk-change.is-document_removed .tk-change-icon { background: var(--tk-danger-soft); color: var(--tk-danger); }
+.tk-change-title { font-weight: 700; color: var(--tk-text); }
+.tk-change-diff { color: var(--tk-text-2); margin-top: 2px; }
+.tk-change-diff s { color: var(--tk-muted); }
+.tk-revisions { border-color: color-mix(in srgb, var(--tk-warning) 40%, var(--tk-border)); }
+
+.tk-opening-table tr.is-ours td { background: var(--tk-brand-soft); }
+.tk-opening-table tr.is-first td:first-child { color: var(--tk-success); }
+.tk-opening-summary { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.tk-good { color: var(--tk-success); }
+.tk-bad { color: var(--tk-danger); }
+
+.tk-copy { display: flex; gap: 8px; }
+.tk-copy input { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 12px !important; }
+.tk-cal-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--tk-text-2); }
+
+/* ==========================================================================
    Provjera ponude (skenirana ponuda prije predaje)
    ========================================================================== */
 .tk-oc-progress { display: flex; align-items: center; gap: 12px; }
@@ -1623,3 +1677,9 @@ body.tk-calculator .tk-history-table td {
 body.tk-calculator .tk-history-table thead th { background: var(--tk-surface-2) !important; font-weight: 700 !important; border-top: 0 !important; color: var(--tk-muted) !important; font-size: 12px !important; }
 body.tk-calculator .tk-history-table input[type="checkbox"] { width: 16px !important; height: 16px !important; min-height: 0 !important; padding: 0 !important; margin: 2px 0 0 !important; box-shadow: none !important; accent-color: var(--tk-brand); }
 body.tk-calculator .tk-history-table input[data-price] { width: 120px !important; min-height: 32px !important; height: 32px; padding: 4px 8px !important; text-align: right; font-size: 13px !important; }
+
+/* Tekst koji korisnik piše u višeredna polja: obostrano poravnat (naslovi kolona kalkulatora ostaju centrirani) */
+textarea:not(.calc-header-input) { text-align: justify; text-justify: inter-word; }
+/* Sav prikazani tekst u više redova obostrano poravnat; naslovi lijevo. Elementi s vlastitim poravnanjem (dugmad, brojevi, centrirani blokovi) zadržavaju svoje. */
+body { text-align: justify; text-justify: inter-word; }
+:where(h1, h2, h3, h4, h5, h6) { text-align: start; }

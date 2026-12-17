@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/app-shell.css?v=20261216-9" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261217-7" />
 </head>
 <body class="tk-app" data-page="dashboard">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
@@ -50,6 +50,11 @@
           </ul>
         </section>
 
+        <section class="tk-card" id="competitorsCard" hidden>
+          <div class="tk-card-head"><div><div class="tk-card-title">Konkurencija</div><div class="tk-card-sub" id="competitorsSub">Iz zapisnika o otvaranju ponuda</div></div></div>
+          <div class="tk-table-wrap"><table class="tk-table"><thead><tr><th>Ponuđač</th><th class="tk-num">Tenderi</th><th class="tk-num">Najniža cijena</th><th class="tk-num" title="Prosječna razlika njihove cijene u odnosu na vašu ponudu">U odnosu na vas</th></tr></thead><tbody id="competitorsBody"></tbody></table></div>
+        </section>
+
         <section class="tk-card" id="pipelineCard">
           <div class="tk-card-head"><div><div class="tk-card-title">Uspješnost na tenderima</div><div class="tk-card-sub">Status se postavlja na stranici svake analize</div></div></div>
           <div class="tk-card-body" id="pipelineBody"><span class="tk-skeleton" style="width:50%"></span></div>
@@ -67,6 +72,11 @@
       </div>
 
       <aside class="tk-stack" style="gap:20px">
+        <section class="tk-card" id="tasksCard" hidden>
+          <div class="tk-card-head"><div><div class="tk-card-title">Moja zaduženja</div><div class="tk-card-sub">Stavke checkliste koje prikupljate</div></div></div>
+          <ul class="tk-list" id="tasksList"></ul>
+        </section>
+
         <section class="tk-hero-card">
           <div>
             <h2>Nova tenderska dokumentacija?</h2>
@@ -93,7 +103,7 @@
     </div>
   </main>
 
-  <script src="/js/shell.js?v=20261216-2"></script>
-  <script src="/js/dashboard.js?v=20261216-3"></script>
+  <script src="/js/shell.js?v=20261217-2"></script>
+  <script src="/js/dashboard.js?v=20261217-1"></script>
 </body>
 </html>

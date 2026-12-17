@@ -101,6 +101,19 @@ class FakeTenderAi implements TenderAiClient
         return new TenderAiResult(\App\Services\Offers\FormTemplates::normalize($this->formsResponse), 'claude-sonnet-5-5', 5000, 3000, 0.04);
     }
 
+    /** Odgovor kakav vraća Claude za zapisnik o otvaranju (prije OpeningRecordSchema::finalize). */
+    public array $openingResponse = ['opening_date_iso' => '', 'bidders' => [], 'notes' => ''];
+
+    public function readOpening(TenderAnalysis $analysis, array $company): TenderAiResult
+    {
+        $this->calls[] = ['readOpening', $analysis->openingDocuments()->count()];
+        if ($this->failWith) {
+            throw $this->failWith;
+        }
+
+        return new TenderAiResult(\App\Services\TenderAi\OpeningRecordSchema::finalize($this->openingResponse, $company), 'claude-sonnet-5-5', 2000, 400, 0.01);
+    }
+
     public function forgetFiles(array $files): void
     {
         $this->calls[] = ['forgetFiles', count($files)];

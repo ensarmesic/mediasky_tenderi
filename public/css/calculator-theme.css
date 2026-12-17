@@ -1006,3 +1006,10 @@
   html body.tk-calculator #calcTable .material-entry button { width: 30px !important; height: 30px !important; font-size: 12px !important; }
   html body.tk-calculator #calcTable .material-entry-head > :nth-child(7) { font-size: 10.5px !important; }
 }
+
+/* Kolone "Cijene 1-3" sakrivene dok ih korisnik ne uključi */
+body.calc-alt-hidden .calc-col-alt1,
+body.calc-alt-hidden .calc-col-alt2,
+body.calc-alt-hidden .calc-col-alt3,
+body.calc-alt-hidden .alt-summary-grid { display: none !important; }
+html body.tk-calculator #altPricesBtn[aria-pressed="true"] { border-color: var(--tk-brand) !important; color: var(--tk-brand) !important; }

@@ -6,11 +6,13 @@ use App\Models\TenderAnalysis;
 use App\Models\TenderQuestion;
 use App\Models\User;
 use App\Http\Middleware\EnsureAiBudget;
+use App\Services\BackupService;
 use App\Services\TenderAi\AiUsage;
 use App\Services\TenderAi\ClaudeTenderAiClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 /** Stranica Nalog: profil i aktivnost korisnika, a za administratora korisnici i stanje sistema. */
 class AccountController extends Controller
@@ -57,6 +59,59 @@ class AccountController extends Controller
         return response()->json(['ok' => true, 'user' => $this->userArray($user)]);
     }
 
+    /** Aktivni korisnici za dodjelu zaduženja. */
+    public function team()
+    {
+        return response()->json(['users' => User::where('is_active', true)->orderBy('name')->get()->map(fn (User $u) => [
+            'id' => $u->id,
+            'name' => trim((string) $u->name) !== '' ? $u->name : $u->username,
+            'initials' => mb_strtoupper(mb_substr(trim((string) $u->name) ?: $u->username, 0, 1)),
+        ])]);
+    }
+
+    /** Otvorena zaduženja prijavljenog korisnika kroz sve tendere, po roku. */
+    public function myTasks(Request $request)
+    {
+        /** @var User $user */
+        $user = $request->attributes->get('user');
+        $tasks = [];
+        TenderAnalysis::where('status', TenderAnalysis::STATUS_COMPLETED)
+            ->where('progress', 'like', '%"assignee_id":'.$user->id.'%')
+            ->get()
+            ->each(function (TenderAnalysis $analysis) use (&$tasks, $user) {
+                foreach ($analysis->assignments() as $task) {
+                    if ($task['assignee_id'] === $user->id && !$task['done']) {
+                        $tasks[] = $task;
+                    }
+                }
+            });
+        usort($tasks, fn ($a, $b) => [$a['due'] ?? '9999', $a['tender']] <=> [$b['due'] ?? '9999', $b['tender']]);
+
+        return response()->json(['tasks' => $tasks]);
+    }
+
+    /** Lični link za kalendar (Google/Outlook); pravi se pri prvom traženju. */
+    public function calendar(Request $request)
+    {
+        /** @var User $user */
+        $user = $request->attributes->get('user');
+        if (!$user->calendar_token) {
+            $user->forceFill(['calendar_token' => Str::random(48)])->save();
+        }
+
+        return response()->json(['url' => url('/kalendar/'.$user->calendar_token.'.ics')]);
+    }
+
+    /** Novi link za kalendar: stari prestaje raditi (npr. ako je link podijeljen greškom). */
+    public function resetCalendar(Request $request)
+    {
+        /** @var User $user */
+        $user = $request->attributes->get('user');
+        $user->forceFill(['calendar_token' => Str::random(48)])->save();
+
+        return response()->json(['url' => url('/kalendar/'.$user->calendar_token.'.ics')]);
+    }
+
     /** Administrator: korisnici s aktivnošću, Claude postavke i stanje reda poslova. */
     public function admin()
     {
@@ -71,7 +126,7 @@ class AccountController extends Controller
 
         $config = config('services.anthropic', []);
         $tasks = [];
-        foreach (['analysis' => 'Analiza dokumentacije', 'question' => 'Pitanja o tenderu', 'assessment' => 'Procjena učešća', 'draft' => 'Nacrti dopisa', 'offer_check' => 'Provjera ponude', 'forms' => 'Obrasci iz TD'] as $task => $label) {
+        foreach (['analysis' => 'Analiza dokumentacije', 'question' => 'Pitanja o tenderu', 'assessment' => 'Procjena učešća', 'draft' => 'Nacrti dopisa', 'offer_check' => 'Provjera ponude', 'forms' => 'Obrasci iz TD', 'opening' => 'Zapisnik o otvaranju'] as $task => $label) {
             $tasks[] = [
                 'task' => $task,
                 'label' => $label,
@@ -128,6 +183,35 @@ class AccountController extends Controller
         ], fn ($v) => $v !== null))->save();
 
         return response()->json(['ok' => true, 'user' => $this->userArray($user->fresh()) + ['is_active' => (bool) $user->is_active]]);
+    }
+
+    /** Administrator: postojeći backupi baze i dokumenata. */
+    public function backups(BackupService $backups)
+    {
+        return response()->json(['items' => $backups->list()]);
+    }
+
+    /** Administrator: backup baze odmah (i dokumenata, ako se traži). */
+    public function createBackup(Request $request, BackupService $backups)
+    {
+        try {
+            $names = [$backups->database()];
+            if ($request->boolean('files')) {
+                $names[] = $backups->files();
+            }
+        } catch (\Throwable $e) {
+            return response()->json(['error' => 'backup_failed', 'message' => 'Backup nije uspio: '.$e->getMessage()], 500);
+        }
+
+        return response()->json(['ok' => true, 'created' => $names, 'items' => $backups->list()]);
+    }
+
+    public function downloadBackup(string $name, BackupService $backups)
+    {
+        $path = $backups->path($name);
+        abort_if($path === null, 404);
+
+        return response()->download($path, $name);
     }
 
     private function userArray(User $user): array

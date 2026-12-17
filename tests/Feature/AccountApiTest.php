@@ -88,7 +88,7 @@ class AccountApiTest extends TestCase
         $response = $this->withSession(['user_id' => $admin->id])->getJson('/api/account/admin')
             ->assertOk()
             ->assertJsonPath('ai.configured', true)
-            ->assertJsonCount(6, 'ai.tasks')
+            ->assertJsonCount(7, 'ai.tasks')
             ->assertJsonCount(2, 'users')
             ->assertJsonStructure(['queue' => ['pending', 'failed_24h']]);
         $this->assertStringNotContainsString('sk-ant-tajni-kljuc', $response->getContent());

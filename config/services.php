@@ -58,6 +58,9 @@ return [
         // Obrasci iz TD se izdvajaju automatski odmah nakon analize.
         'auto_forms' => filter_var(env('ANTHROPIC_AUTO_FORMS', true), FILTER_VALIDATE_BOOL),
         'forms_max_tokens' => (int) env('ANTHROPIC_FORMS_MAX_TOKENS', 32000),
+        // Zapisnik o otvaranju ponuda (nekoliko stranica, prepisivanje tabele)
+        'opening_model' => env('ANTHROPIC_OPENING_MODEL', 'claude-sonnet-5-5'),
+        'opening_effort' => env('ANTHROPIC_OPENING_EFFORT', 'low'),
         // Mjesečni AI budžet u USD; kad se dostigne, novi Claude zahtjevi se odbijaju (0 = bez ograničenja).
         'monthly_budget_usd' => (float) env('ANTHROPIC_MONTHLY_BUDGET_USD', 0),
         'analysis_max_tokens' => (int) env('ANTHROPIC_ANALYSIS_MAX_TOKENS', 64000),

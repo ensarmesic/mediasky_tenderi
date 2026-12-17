@@ -1,6 +1,7 @@
 <?php
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\CalculatorController;
+use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\OfferCheckController;
 use App\Http\Controllers\OfferController;
@@ -40,6 +41,10 @@ Route::prefix('api')->middleware('session.user')->controller(TenderAnalysisContr
     Route::get('/analyses/{id}', 'show')->whereNumber('id');
     Route::patch('/analyses/{id}', 'update')->whereNumber('id');
     Route::delete('/analyses/{id}', 'destroy')->whereNumber('id');
+    Route::post('/analyses/{id}/opening', 'storeOpening')->whereNumber('id')->middleware(['throttle:6,1', 'ai.budget']);
+    Route::delete('/analyses/{id}/opening', 'destroyOpening')->whereNumber('id');
+    Route::get('/competitors', 'competitors');
+    Route::post('/analyses/{id}/amendments', 'amend')->whereNumber('id')->middleware(['throttle:6,1', 'ai.budget']);
     Route::post('/analyses/{id}/retry', 'retry')->whereNumber('id')->middleware(['throttle:10,1', 'ai.budget']);
     Route::put('/analyses/{id}/progress', 'updateProgress')->whereNumber('id');
     Route::get('/analyses/{id}/questions', 'questions')->whereNumber('id');
@@ -91,10 +96,17 @@ Route::post('/api/export-xlsx', [SpreadsheetController::class, 'exportXlsx'])->m
 Route::prefix('api/account')->middleware('session.user')->controller(AccountController::class)->group(function () {
     Route::get('/', 'show');
     Route::put('/profile', 'saveProfile');
+    Route::get('/team', 'team');
+    Route::get('/tasks', 'myTasks');
+    Route::get('/calendar', 'calendar');
+    Route::post('/calendar/reset', 'resetCalendar');
 });
 Route::prefix('api/account')->middleware('session.user:admin')->controller(AccountController::class)->group(function () {
     Route::get('/admin', 'admin');
     Route::put('/users/{id}', 'updateUser')->whereNumber('id');
+    Route::get('/backups', 'backups');
+    Route::post('/backups', 'createBackup')->middleware('throttle:6,1');
+    Route::get('/backups/{name}', 'downloadBackup')->where('name', '[a-z0-9.-]+');
 });
 
 // Provjera sklopljene i skenirane ponude prije predaje.
@@ -106,3 +118,6 @@ Route::prefix('api/analyses/{id}/offer-checks')->whereNumber('id')->middleware('
     Route::delete('/{checkId}', 'destroy')->whereNumber('checkId');
     Route::get('/{checkId}/files/{fileId}', 'file')->whereNumber('checkId')->whereNumber('fileId');
 });
+
+// Kalendar (Google/Outlook) preko tajnog linka; bez prijave jer kalendari ne podržavaju sesiju.
+Route::get('/kalendar/{token}.ics', [CalendarController::class, 'feed'])->where('token', '[A-Za-z0-9]{32,64}')->middleware('throttle:60,1');

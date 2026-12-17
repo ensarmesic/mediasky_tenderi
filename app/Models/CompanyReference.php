@@ -12,7 +12,7 @@ class CompanyReference extends Model
 
     protected $fillable = [
         'client', 'subject', 'contract_type', 'value', 'value_includes_vat', 'started_at', 'completed_at',
-        'location', 'description', 'document_id',
+        'location', 'description', 'document_id', 'analysis_id',
     ];
 
     protected $casts = [

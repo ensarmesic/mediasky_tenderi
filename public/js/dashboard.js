@@ -87,6 +87,9 @@
       }).join("")
       : empty("sparkle", "Još nema analiza", "Ubacite prvu tendersku dokumentaciju i Claude će je analizirati.");
 
+    loadTasks();
+    loadCompetitors();
+
     const pipe = data.pipeline;
     if (pipe) {
       const order = ["preparing", "submitted", "won", "lost", "skipped"];
@@ -116,4 +119,48 @@
   }
 
   load();
+
+  /** Moja zaduženja iz checkliste svih tendera, po roku. */
+  async function loadTasks() {
+    let tasks = [];
+    try {
+      tasks = (await api("/api/account/tasks")).tasks || [];
+    } catch {
+      return;
+    }
+    const card = document.getElementById("tasksCard");
+    card.hidden = tasks.length === 0;
+    document.getElementById("tasksList").innerHTML = tasks.slice(0, 8).map((t) => {
+      const days = t.due ? window.Tk.daysUntil(t.due) : null;
+      const badge = t.due
+        ? `<span class="tk-badge ${days < 0 ? "tk-badge-danger" : days <= 2 ? "tk-badge-warning" : ""} no-dot">${days < 0 ? "kasni" : escapeHtml(relativeDays(t.due))}</span>`
+        : "";
+      const tab = t.section === "required_documents" ? "dokumenti" : t.section === "requirements" ? "uslovi" : "pregled";
+      return `<li><a class="tk-list-item" href="/analize/${t.analysis_id}#${tab}">
+        <span class="tk-stat-icon">${ICONS.check}</span>
+        <div class="tk-list-main"><div class="tk-list-title">${escapeHtml(t.title)}</div><div class="tk-list-sub">${escapeHtml(t.tender)}${t.due ? ` · do ${escapeHtml(formatDate(t.due))}` : ""}</div></div>
+        ${badge}</a></li>`;
+    }).join("") + (tasks.length > 8 ? `<li class="tk-list-item tk-small tk-muted">i još ${tasks.length - 8}…</li>` : "");
+  }
+
+  /** Konkurenti iz zapisnika o otvaranju ponuda. */
+  async function loadCompetitors() {
+    let data;
+    try {
+      data = await api("/api/competitors");
+    } catch {
+      return;
+    }
+    const card = document.getElementById("competitorsCard");
+    card.hidden = !data.competitors.length;
+    if (!data.competitors.length) return;
+    const pct = (v) => (v === null ? "—" : `${v > 0 ? "+" : ""}${String(v.toFixed(1)).replace(".", ",")} %`);
+    document.getElementById("competitorsSub").textContent = `${data.tenders} ${window.Tk.plural(data.tenders, "zapisnik", "zapisnika", "zapisnika")} · vi ste imali najnižu cijenu ${data.our.lowest} od ${data.our.lots} puta`;
+    document.getElementById("competitorsBody").innerHTML = data.competitors.slice(0, 8).map((c) => `<tr>
+      <td><strong>${escapeHtml(c.name)}</strong>${c.last ? `<div class="tk-small tk-muted">posljednji put ${escapeHtml(formatDate(c.last))}</div>` : ""}</td>
+      <td class="tk-num">${c.tenders}</td>
+      <td class="tk-num">${c.lowest}</td>
+      <td class="tk-num ${c.avg_vs_ours_pct !== null && c.avg_vs_ours_pct < 0 ? "tk-bad" : "tk-good"}" title="${c.avg_vs_ours_pct !== null && c.avg_vs_ours_pct < 0 ? "U prosjeku jeftiniji od vas" : "U prosjeku skuplji od vas"}">${pct(c.avg_vs_ours_pct)}</td>
+    </tr>`).join("");
+  }
 })();

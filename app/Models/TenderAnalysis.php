@@ -37,6 +37,9 @@ class TenderAnalysis extends Model
         'input_tokens' => 'integer',
         'cost_usd' => 'float',
         'form_templates' => 'array',
+        'previous_result' => 'array',
+        'revisions' => 'array',
+        'opening_record' => 'array',
         'forms_extracted_at' => 'datetime',
         'output_tokens' => 'integer',
         'offer_value' => 'float',
@@ -49,14 +52,68 @@ class TenderAnalysis extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** Tenderska dokumentacija i njene izmjene (ono što Claude analizira). */
     public function documents(): HasMany
     {
-        return $this->hasMany(TenderDocument::class, 'analysis_id')->orderBy('id');
+        return $this->hasMany(TenderDocument::class, 'analysis_id')
+            ->whereIn('role', [TenderDocument::ROLE_TD, TenderDocument::ROLE_AMENDMENT])->orderBy('id');
+    }
+
+    /** Zapisnik o otvaranju ponuda (ne ulazi u analizu tendera). */
+    public function openingDocuments(): HasMany
+    {
+        return $this->hasMany(TenderDocument::class, 'analysis_id')->where('role', TenderDocument::ROLE_OPENING)->orderBy('id');
     }
 
     public function questions(): HasMany
     {
         return $this->hasMany(TenderQuestion::class, 'analysis_id')->orderBy('id');
+    }
+
+    /** Da li je korisnik zadužen za neku stavku checkliste ove analize. */
+    public function isAssignedTo(int $userId): bool
+    {
+        foreach ($this->progress ?? [] as $entry) {
+            if ((int) ($entry['assignee_id'] ?? 0) === $userId) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Zaduženja iz checkliste: [section, index, naziv stavke, rok, urađeno, zaduženi].
+     *
+     * @return list<array>
+     */
+    public function assignments(): array
+    {
+        $result = $this->result ?? [];
+        $fields = ['requirements' => 'title', 'required_documents' => 'name', 'risks' => 'title', 'clarifications' => 'question'];
+        $out = [];
+        foreach ($this->progress ?? [] as $key => $entry) {
+            if (empty($entry['assignee_id'])) {
+                continue;
+            }
+            [$section, $index] = array_pad(explode('.', (string) $key, 2), 2, null);
+            $item = $result[$section][(int) $index] ?? null;
+            if (!$item || !isset($fields[$section])) {
+                continue;
+            }
+            $out[] = [
+                'analysis_id' => $this->id,
+                'tender' => $this->title,
+                'section' => $section,
+                'index' => (int) $index,
+                'title' => (string) ($item[$fields[$section]] ?? ''),
+                'due' => $entry['due'] ?? null,
+                'done' => (bool) ($entry['done'] ?? false),
+                'assignee_id' => (int) $entry['assignee_id'],
+            ];
+        }
+
+        return $out;
     }
 
     /** Posljednja provjera skenirane ponude (za status u listama i na pregledu). */

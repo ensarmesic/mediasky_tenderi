@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/app-shell.css?v=20261216-9" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261217-7" />
 </head>
 <body class="tk-app" data-page="account">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
@@ -91,6 +91,14 @@
         </section>
 
         <section class="tk-card">
+          <div class="tk-card-head"><div><div class="tk-card-title">Kalendar</div><div class="tk-card-sub">Rokovi tendera i vaša zaduženja u Google ili Outlook kalendaru</div></div></div>
+          <div class="tk-card-body tk-stack" style="gap:12px" id="calendarBody">
+            <p class="tk-small" style="margin:0">Lični link se doda u kalendar jednom, a rokovi (ponude, pojašnjenja, obilazak, e-aukcija, žalbe) i vaša zaduženja se sami osvježavaju. Za rok za ponude stiže i podsjetnik dan ranije.</p>
+            <button type="button" class="tk-btn" id="calendarShow" style="align-self:flex-start"></button>
+          </div>
+        </section>
+
+        <section class="tk-card">
           <div class="tk-card-head"><div><div class="tk-card-title">Izgled</div><div class="tk-card-sub">Vrijedi na ovom računaru i pregledniku</div></div></div>
           <div class="tk-card-body">
             <div class="tk-theme-picker" role="radiogroup" aria-label="Tema aplikacije">
@@ -127,6 +135,15 @@
           </details>
         </section>
 
+        <section class="tk-card" id="backupCard" hidden>
+          <div class="tk-card-head">
+            <div><div class="tk-card-title">Backup</div><div class="tk-card-sub">Baza svaki dan u 02:00 (zadnjih 30), dokumenti nedjeljom (zadnja 4)</div></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto"><button type="button" class="tk-btn tk-btn-sm" id="backupFilesBtn" title="Baza i svi uploadovani dokumenti">S dokumentima</button><button type="button" class="tk-btn tk-btn-primary tk-btn-sm" id="backupNowBtn"></button></div>
+          </div>
+          <div id="backupList"></div>
+          <p class="tk-small tk-muted" style="margin:0;padding:12px 20px 16px;border-top:1px solid var(--tk-border)">Backupi su na istom serveru kao aplikacija. Povremeno preuzmite jedan i sačuvajte ga i na drugom mjestu (npr. firmin disk ili cloud).</p>
+        </section>
+
         <section class="tk-card" id="usersCard" hidden>
           <div class="tk-card-head">
             <div><div class="tk-card-title">Korisnici</div><div class="tk-card-sub" id="usersSub">&nbsp;</div></div>
@@ -154,7 +171,7 @@
     </form>
   </dialog>
 
-  <script src="/js/shell.js?v=20261216-2"></script>
-  <script src="/js/account.js?v=20261216-2"></script>
+  <script src="/js/shell.js?v=20261217-2"></script>
+  <script src="/js/account.js?v=20261217-1"></script>
 </body>
 </html>

@@ -54,6 +54,13 @@ interface TenderAiClient
      */
     public function extractForms(TenderAnalysis $analysis): TenderAiResult;
 
+    /**
+     * Zapisnik o otvaranju ponuda: ponuđači i cijene (OpeningRecordSchema). $company služi za prepoznavanje naše ponude.
+     *
+     * @throws TenderAiException
+     */
+    public function readOpening(TenderAnalysis $analysis, array $company): TenderAiResult;
+
     /** Briše dokumente analize sa Anthropic servera (ako su tamo). */
     public function forgetDocuments(TenderAnalysis $analysis): void;
 

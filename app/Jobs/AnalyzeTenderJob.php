@@ -3,7 +3,9 @@
 namespace App\Jobs;
 
 use App\Models\TenderAnalysis;
+use App\Models\TenderDocument;
 use App\Services\TenderAi\AiUsage;
+use App\Services\TenderAi\AmendmentDiff;
 use App\Services\TenderAi\TenderAiClient;
 use App\Services\TenderAi\TenderAiException;
 use App\Services\TenderAi\TenderAnalysisSchema;
@@ -47,10 +49,28 @@ class AnalyzeTenderJob implements ShouldQueue
             $data = $result->content;
             $title = trim($data['overview']['title'] ?? '');
 
+            // Ponovna analiza nakon izmjene TD (ili "Ponovi analizu"): šta se promijenilo, a označene stavke
+            // checkliste se prenose na nove stavke istog naziva.
+            $previous = $analysis->previous_result;
+            $progress = [];
+            $revisions = $analysis->revisions ?? [];
+            if (is_array($previous) && $previous) {
+                $progress = AmendmentDiff::remapProgress($analysis->progress ?? [], TenderAnalysisSchema::normalize($previous), $data);
+                $since = end($revisions)['at'] ?? null;
+                $revisions[] = [
+                    'at' => now()->toIso8601String(),
+                    'documents' => TenderDocument::where('analysis_id', $analysis->id)->where('role', TenderDocument::ROLE_AMENDMENT)
+                        ->when($since, fn ($q) => $q->where('created_at', '>', $since))->pluck('original_name')->all(),
+                    'changes' => AmendmentDiff::compare($previous, $data),
+                ];
+            }
+
             $analysis->forceFill([
                 'status' => TenderAnalysis::STATUS_COMPLETED,
                 'result' => $data,
-                'progress' => [],
+                'progress' => $progress,
+                'previous_result' => null,
+                'revisions' => $revisions ?: null,
                 'title' => $title !== '' ? mb_substr($title, 0, 255) : $analysis->title,
                 'submission_deadline' => TenderAnalysisSchema::submissionDeadline($data),
                 'model' => $result->model,
@@ -87,6 +107,17 @@ class AnalyzeTenderJob implements ShouldQueue
 
     private function markFailed(TenderAnalysis $analysis, string $code, string $message): void
     {
+        // Ako je ovo bila obrada izmjene TD, prethodna analiza ostaje važeća i vidljiva.
+        if ($analysis->previous_result) {
+            $analysis->forceFill([
+                'status' => TenderAnalysis::STATUS_COMPLETED,
+                'previous_result' => null,
+                'error_code' => 'amendment_failed',
+                'error_message' => 'Izmjena nije obrađena: '.$message.' Prethodna analiza je i dalje važeća; pokušajte ponovo sa "Ponovi analizu".',
+            ])->save();
+
+            return;
+        }
         $analysis->forceFill([
             'status' => TenderAnalysis::STATUS_FAILED,
             'error_code' => $code,

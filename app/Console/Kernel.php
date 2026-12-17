@@ -14,6 +14,9 @@ class Kernel extends ConsoleKernel
     {
         // Dnevni podsjetnici za rokove tendera i dokumente koji ističu.
         $schedule->command('tenders:reminders')->dailyAt('07:00')->withoutOverlapping();
+        // Backup baze svaki dan (zadnjih 30), a uploadovanih dokumenata nedjeljom (zadnja 4).
+        $schedule->command('backup:run')->dailyAt('02:00')->withoutOverlapping();
+        $schedule->command('backup:run --files')->weeklyOn(0, '03:00')->withoutOverlapping();
     }
 
     /**

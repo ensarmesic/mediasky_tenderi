@@ -50,6 +50,7 @@
     { key: "provjera", label: "Provjera ponude" },
     { key: "rizici", label: "Rizici", count: (r) => r.risks.length },
     { key: "pitanja", label: "Pitaj Claude" },
+    { key: "otvaranje", label: "Otvaranje ponuda" },
     { key: "izvori", label: "Izvori" },
   ];
 
@@ -160,6 +161,9 @@
       }
       buttons.push(`<button type="button" class="tk-btn" data-action="print">${ICONS.print}<span>Ispis</span></button>`);
     }
+    if (a.status === "completed") {
+      buttons.push(`<button type="button" class="tk-btn" data-action="amend" title="Izmjena ili pojašnjenje tenderske dokumentacije">${ICONS.upload}<span>Dodaj izmjenu TD</span></button>`);
+    }
     if (a.status === "completed" || a.status === "failed") {
       buttons.push(`<button type="button" class="tk-btn" data-action="retry">${ICONS.refresh}<span>${a.status === "failed" ? "Pokušaj ponovo" : "Ponovi analizu"}</span></button>`);
     }
@@ -172,7 +176,78 @@
     if (action === "print") window.print();
     if (action === "retry") retry();
     if (action === "delete") remove();
+    if (action === "amend") amendDialog();
   });
+
+  /** Izmjena TD: dokumenti se dodaju analizi i Claude ponovo analizira cijelu dokumentaciju. */
+  function amendDialog() {
+    const dialog = document.createElement("dialog");
+    dialog.className = "tk-dialog";
+    dialog.innerHTML = `<form method="dialog" class="tk-stack" style="gap:0">
+      <div class="tk-card-head"><div class="tk-card-title">Izmjena tenderske dokumentacije</div></div>
+      <div class="tk-dialog-body tk-form">
+        <p class="tk-small" style="margin:0">Ubacite izmjenu, ispravku ili pojašnjenje TD koje je objavio ugovorni organ. Claude ponovo analizira dokumentaciju zajedno s izmjenom (izmjene imaju prednost), a vi dobijate spisak promjena: rokovi, uslovi, dokumenti, garancije i predmjer. Označene stavke checkliste ostaju označene, a obrasci se osvježavaju.</p>
+        <label class="tk-dropzone" style="padding:22px"><input type="file" name="files" multiple accept=".pdf,.docx,.xlsx,.txt,.csv,application/pdf" required /><strong>Odaberite dokument(e) izmjene</strong><span class="tk-muted tk-small">PDF, Word, Excel · do 50 MB po dokumentu</span></label>
+        <div class="tk-file-list" data-files></div>
+        <p class="tk-small tk-muted" style="margin:0">Traje kao nova analiza (2 do 8 minuta) i košta otprilike isto. Ako obrada ne uspije, dosadašnja analiza ostaje važeća.</p>
+        <div class="tk-alert tk-alert-danger" data-error hidden></div>
+      </div>
+      <div class="tk-dialog-actions"><button type="button" class="tk-btn" data-cancel>Odustani</button><button type="submit" class="tk-btn tk-btn-primary" data-submit>${ICONS.sparkle}<span>Obradi izmjenu</span></button></div>
+    </form>`;
+    document.body.appendChild(dialog);
+    const input = dialog.querySelector('input[type="file"]');
+    input.addEventListener("change", () => {
+      dialog.querySelector("[data-files]").innerHTML = [...input.files].map((f) => `<div class="tk-file"><span class="tk-file-icon">${escapeHtml((f.name.split(".").pop() || "").toLowerCase())}</span><span class="tk-file-name">${escapeHtml(f.name)}</span><span class="tk-file-size">${escapeHtml(formatBytes(f.size))}</span></div>`).join("");
+    });
+    dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.querySelector("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!input.files.length) return;
+      const button = dialog.querySelector("[data-submit]");
+      const error = dialog.querySelector("[data-error]");
+      button.disabled = true;
+      error.hidden = true;
+      const data = new FormData();
+      [...input.files].forEach((f) => data.append("files[]", f));
+      try {
+        const response = await fetch(`/api/analyses/${ANALYSIS_ID}/amendments`, { method: "POST", body: data, credentials: "same-origin", headers: { Accept: "application/json" } });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.message || "Izmjena nije poslana. Pokušajte ponovo.");
+        dialog.close();
+        showToast("Izmjena je primljena. Claude ponovo analizira dokumentaciju.", "success");
+        state.renderedStatus = null;
+        load();
+      } catch (e) {
+        error.textContent = e.message;
+        error.hidden = false;
+        button.disabled = false;
+      }
+    });
+    dialog.showModal();
+  }
+
+  const CHANGE_ICONS = { deadline: "calendar", deadline_added: "calendar", requirement_added: "check", requirement_removed: "trash", document_added: "file", document_removed: "trash", guarantee: "shield", items: "list", item: "list", amendment: "note", overview: "info" };
+
+  /** Kartica s promjenama nakon izmjene TD (najnovija izmjena + ranije). */
+  function revisionsCard() {
+    const revisions = state.analysis.revisions || [];
+    if (!revisions.length) return "";
+    const row = (c) => `<li class="tk-change is-${escapeHtml(c.type)}"><span class="tk-change-icon">${ICONS[CHANGE_ICONS[c.type] || "info"]}</span><div><div class="tk-change-title">${escapeHtml(c.title)}</div>${c.before || c.after ? `<div class="tk-change-diff">${c.before ? `<s>${escapeHtml(c.before)}</s>` : ""}${c.before && c.after ? " → " : ""}${c.after ? `<b>${escapeHtml(c.after)}</b>` : ""}</div>` : ""}</div></li>`;
+    const block = (rev, open) => {
+      const docs = (rev.documents || []).length ? rev.documents.map((d) => escapeHtml(d)).join(", ") : "ponovljena analiza";
+      const changes = rev.changes || [];
+      return `<div class="tk-revision"><div class="tk-small tk-muted" style="margin-bottom:8px">${escapeHtml(formatDate(rev.at, true))} · ${docs}</div>
+        ${changes.length ? `<ul class="tk-changes">${changes.slice(0, open ? 40 : 12).map(row).join("")}</ul>${!open && changes.length > 12 ? `<div class="tk-small tk-muted">i još ${changes.length - 12}…</div>` : ""}` : '<p class="tk-small" style="margin:0">Nema promjena u rokovima, uslovima, dokumentima, garancijama ni predmjeru.</p>'}</div>`;
+    };
+    const latest = revisions[0];
+    return `<section class="tk-card tk-revisions" style="margin-bottom:20px">
+      <div class="tk-card-head"><div><div class="tk-card-title">Izmjene tenderske dokumentacije</div><div class="tk-card-sub">${(latest.changes || []).length} ${plural((latest.changes || []).length, "promjena", "promjene", "promjena")} u posljednjoj izmjeni · analiza, checklista i obrasci su ažurirani</div></div></div>
+      <div class="tk-card-body">${block(latest, false)}
+        ${revisions.length > 1 ? `<details class="tk-disclosure" style="margin:12px -20px -18px"><summary>Ranije izmjene (${revisions.length - 1})</summary><div class="tk-card-body tk-stack" style="gap:16px">${revisions.slice(1).map((r) => block(r, true)).join("")}</div></details>` : ""}
+      </div>
+    </section>`;
+  }
 
   async function saveTitle() {
     const title = els.title.textContent.trim();
@@ -258,7 +333,7 @@
     els.content.innerHTML = `<section class="tk-card"><div class="tk-processing">
       <div class="tk-processing-orb">${ICONS.claude}</div>
       <div>
-        <h2 style="font-size:20px">${processing ? "Claude analizira dokumentaciju" : "Analiza čeka na red"}</h2>
+        <h2 style="font-size:20px">${a.amending ? "Claude obrađuje izmjenu tenderske dokumentacije" : processing ? "Claude analizira dokumentaciju" : "Analiza čeka na red"}</h2>
         <p class="tk-muted" style="margin-top:6px;max-width:520px">Analiza obično traje 2 do 8 minuta, zavisno od obima dokumentacije. Možete napustiti ovu stranicu: rezultat ostaje sačuvan i pojavit će se automatski.</p>
       </div>
       <div class="tk-processing-steps">
@@ -303,6 +378,7 @@
     renderSources();
     renderOffer();
     window.TkOfferCheck?.mount(document.getElementById("panel-provjera"), ANALYSIS_ID);
+    window.TkOpening?.mount(document.getElementById("panel-otvaranje"), ANALYSIS_ID, state.analysis);
   }
 
   function selectTab(key, updateHash = true) {
@@ -398,7 +474,7 @@
 
     const bar = (label, c, tab) => `<div><div class="tk-row" style="justify-content:space-between;margin-bottom:6px"><a href="#${tab}" data-goto="${tab}" class="tk-strong" style="color:var(--tk-text)">${label}</a><span class="tk-small tk-muted">${c.done} / ${c.total}</span></div><div class="tk-progress"><span style="width:${c.percent}%"></span></div></div>`;
 
-    document.getElementById("panel-pregled").innerHTML = `<div class="tk-split">
+    document.getElementById("panel-pregled").innerHTML = `${revisionsCard()}<div class="tk-split">
       <div class="tk-stack" style="gap:20px">
         <section class="tk-card"><div class="tk-card-head"><div class="tk-card-title">Sažetak</div><span class="tk-badge tk-badge-brand no-dot">${ICONS.claude.replace("<svg", '<svg width="12" height="12"')} Claude</span></div>
           <div class="tk-card-body"><p class="tk-summary-text">${escapeHtml(r.executive_summary || "Sažetak nije dostupan.")}</p></div></section>
@@ -450,8 +526,25 @@
           <div class="tk-row"><button type="button" class="tk-btn tk-btn-primary tk-btn-sm" data-note-save>Sačuvaj bilješku</button><button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-note-cancel>Odustani</button></div>
         </div>
       </div>
-      <div class="tk-check-side">${badgesHtml}<button type="button" class="tk-btn tk-btn-ghost tk-btn-sm tk-no-print" data-note>${ICONS.note}<span>${note ? "Uredi" : "Bilješka"}</span></button></div>
+      <div class="tk-check-side">${badgesHtml}${assigneeChip(p)}<button type="button" class="tk-btn tk-btn-ghost tk-btn-sm tk-no-print" data-note>${ICONS.note}<span>${note ? "Uredi" : "Bilješka"}</span></button></div>
+      <div class="tk-assign-editor tk-no-print" hidden>
+        <label class="tk-field"><span class="tk-label">Zadužen</span><select data-assign-user><option value="">— niko —</option>${(state.team || []).map((u) => `<option value="${u.id}"${Number(p?.assignee_id) === u.id ? " selected" : ""}>${escapeHtml(u.name)}</option>`).join("")}</select></label>
+        <label class="tk-field"><span class="tk-label">Do</span><input type="date" data-assign-due value="${escapeHtml(p?.due || "")}" /></label>
+        <div class="tk-row" style="align-self:flex-end"><button type="button" class="tk-btn tk-btn-primary tk-btn-sm" data-assign-save>Sačuvaj</button><button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-assign-cancel>Odustani</button></div>
+      </div>
     </article>`;
+  }
+
+  /** Ko prikuplja stavku i do kada (ili dugme za dodjelu). */
+  function assigneeChip(p) {
+    const user = (state.team || []).find((u) => u.id === Number(p?.assignee_id));
+    if (!user && !p?.due) {
+      return `<button type="button" class="tk-btn tk-btn-ghost tk-btn-sm tk-no-print" data-assign title="Ko prikuplja ovu stavku i do kada">${ICONS.user}<span>Zaduži</span></button>`;
+    }
+    const days = p?.due ? window.Tk.daysUntil(p.due) : null;
+    const tone = p?.done ? "" : days !== null && days < 0 ? " is-late" : days !== null && days <= 2 ? " is-soon" : "";
+    return `<button type="button" class="tk-assignee${tone}" data-assign title="Zaduženje: ${escapeHtml(user?.name || "niko")}${p?.due ? `, rok ${escapeHtml(formatDate(p.due))}` : ""}">
+      <span class="tk-assignee-avatar">${escapeHtml(window.Tk.initials(user?.name || "?"))}</span><span>${escapeHtml(user ? user.name.split(" ")[0] : "Niko")}${p?.due ? ` · ${escapeHtml(formatDate(p.due).replace(/\.\d{4}\.$/, "."))}` : ""}</span></button>`;
   }
 
   const ARCHIVE_LABELS = { valid: "važi", expiring: "uskoro ističe", expired: "istekao", unknown: "bez roka" };
@@ -570,6 +663,21 @@
     const current = progressOf(section, index) || {};
     const editor = item.querySelector(".tk-note-editor");
 
+    const assignEditor = item.querySelector(".tk-assign-editor");
+    if (event.target.closest("[data-assign]")) {
+      assignEditor.hidden = !assignEditor.hidden;
+      return;
+    }
+    if (event.target.closest("[data-assign-cancel]")) {
+      assignEditor.hidden = true;
+      return;
+    }
+    if (event.target.closest("[data-assign-save]")) {
+      const assignee = assignEditor.querySelector("[data-assign-user]").value;
+      const due = assignEditor.querySelector("[data-assign-due]").value;
+      await saveProgress(section, index, !!current.done, current.note || "", { assignee_id: assignee ? Number(assignee) : null, due: due || null });
+      return;
+    }
     if (event.target.closest("[data-check]")) {
       await saveProgress(section, index, !current.done, current.note || "");
     } else if (event.target.closest("[data-note]")) {
@@ -582,13 +690,14 @@
     }
   });
 
-  async function saveProgress(section, index, done, note) {
+  async function saveProgress(section, index, done, note, extra = {}) {
     const key = `${section}.${index}`;
     const before = state.analysis.progress[key];
-    state.analysis.progress[key] = { ...(before || {}), done, note };
+    state.analysis.progress[key] = { ...(before || {}), done, note, ...extra };
     rerenderChecklists();
     try {
-      const data = await api(`/api/analyses/${ANALYSIS_ID}/progress`, { method: "PUT", json: { section, index, done, note } });
+      const data = await api(`/api/analyses/${ANALYSIS_ID}/progress`, { method: "PUT", json: { section, index, done, note, ...extra } });
+      if (extra.assignee_id !== undefined) showToast(extra.assignee_id ? "Zaduženje je sačuvano." : "Zaduženje je uklonjeno.", "success");
       state.analysis.progress = data.progress || {};
       rerenderChecklists();
     } catch (error) {
@@ -780,7 +889,8 @@
   function documentsList() {
     return state.documents.length ? state.documents.map((d) => {
       const ext = (d.name.split(".").pop() || "").toLowerCase();
-      return `<div class="tk-doc-row"><span class="tk-file-icon is-${escapeHtml(ext)}">${escapeHtml(ext)}</span><div class="tk-list-main"><div class="tk-list-title">${escapeHtml(d.name)}</div><div class="tk-list-sub">${formatBytes(d.size)}</div></div>
+      const amendment = d.role === "amendment" ? ` <span class="tk-badge tk-badge-warning no-dot">Izmjena${d.created_at ? ` · ${escapeHtml(formatDate(d.created_at))}` : ""}</span>` : "";
+      return `<div class="tk-doc-row"><span class="tk-file-icon is-${escapeHtml(ext)}">${escapeHtml(ext)}</span><div class="tk-list-main"><div class="tk-list-title">${escapeHtml(d.name)}${amendment}</div><div class="tk-list-sub">${formatBytes(d.size)}</div></div>
         <a class="tk-btn tk-btn-sm" href="/api/analyses/${ANALYSIS_ID}/documents/${d.id}">${ICONS.download}<span>Preuzmi</span></a></div>`;
     }).join("") : '<div class="tk-card-body tk-muted">Nema dokumenata.</div>';
   }
@@ -991,7 +1101,7 @@
         pipeline_note: f.pipeline_note.value,
       } });
       Object.assign(state.analysis, { pipeline_status: data.analysis.pipeline_status, offer_value: data.analysis.offer_value, pipeline_note: f.pipeline_note.value });
-      showToast("Status tendera je sačuvan.", "success");
+      showToast(data.reference_created ? "Status je sačuvan, a tender je dodan u reference firme. Datume i potvrdu dopunite na stranici Firma nakon izvršenja." : "Status tendera je sačuvan.", "success", data.reference_created ? 6000 : 2600);
     } catch (error) {
       showToast(error.message, "error");
     }
@@ -1128,7 +1238,8 @@
   function render() {
     const a = state.analysis;
     renderHeader();
-    els.notice.innerHTML = aiNotice(state.ai, a.queue_stalled);
+    els.notice.innerHTML = aiNotice(state.ai, a.queue_stalled)
+      + (a.status === "completed" && a.error_code === "amendment_failed" && a.error_message ? `<div class="tk-alert tk-alert-warning">${ICONS.alert}<div><strong>Izmjena TD nije obrađena</strong>${escapeHtml(a.error_message)}</div></div>` : "");
 
     if (a.status === "completed") {
       if (state.renderedStatus !== "completed") {
@@ -1156,6 +1267,13 @@
       state.drafts = data.drafts || [];
       state.pipelineLabels = data.pipeline_labels || {};
       state.ai = data.ai;
+      if (!state.team && data.analysis.status === "completed") {
+        try {
+          state.team = (await api("/api/account/team")).users || [];
+        } catch {
+          state.team = [];
+        }
+      }
       render();
       if (state.analysis.status === "queued" || state.analysis.status === "processing") {
         state.pollTimer = setTimeout(load, 4000);

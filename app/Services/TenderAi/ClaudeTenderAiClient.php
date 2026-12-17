@@ -170,6 +170,32 @@ class ClaudeTenderAiClient implements TenderAiClient
         return $this->result($text, $message);
     }
 
+    public function readOpening(TenderAnalysis $analysis, array $company): TenderAiResult
+    {
+        $documents = $analysis->openingDocuments()->get();
+        if ($documents->isEmpty()) {
+            throw new TenderAiException('document_missing');
+        }
+
+        return $this->withFreshFilesOnFailure($documents, function () use ($documents, $company) {
+            $content = $this->documentBlocks($documents, cacheLast: false);
+            $content[] = ['type' => 'text', 'text' => OpeningRecordSchema::instruction()];
+            $message = $this->stream(
+                task: 'opening',
+                maxTokens: 16000,
+                system: OpeningRecordSchema::systemPrompt(),
+                messages: [['role' => 'user', 'content' => $content]],
+                outputConfig: ['effort' => $this->effort('opening')],
+            );
+            $decoded = self::decodeJsonObject($this->text($message));
+            if ($decoded === null) {
+                throw new TenderAiException('invalid_output');
+            }
+
+            return $this->result(OpeningRecordSchema::finalize($decoded, $company), $message);
+        });
+    }
+
     public function extractForms(TenderAnalysis $analysis): TenderAiResult
     {
         $documents = $analysis->documents()->get();
@@ -257,7 +283,7 @@ class ClaudeTenderAiClient implements TenderAiClient
 
     public function forgetDocuments(TenderAnalysis $analysis): void
     {
-        foreach ($analysis->documents()->whereNotNull('anthropic_file_id')->get() as $document) {
+        foreach (TenderDocument::where('analysis_id', $analysis->id)->whereNotNull('anthropic_file_id')->get() as $document) {
             try {
                 $this->client()->files->delete($document->anthropic_file_id);
             } catch (\Throwable $e) {

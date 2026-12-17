@@ -468,7 +468,82 @@
     renderAi();
     renderUsers();
     await renderSystem();
+    await loadBackups().catch(() => {});
   }
+
+  /* ---------------------------------------------------------------- kalendar */
+
+  const CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+  $("calendarShow").innerHTML = `${CAL}<span>Prikaži moj link za kalendar</span>`;
+
+  function renderCalendar(url) {
+    $("calendarBody").innerHTML = `
+      <div class="tk-copy"><input type="text" readonly value="${escapeHtml(url)}" id="calendarUrl" aria-label="Link za kalendar" /><button type="button" class="tk-btn tk-btn-sm" id="calendarCopy">Kopiraj</button></div>
+      <ol class="tk-small tk-cal-steps">
+        <li><b>Google kalendar:</b> lijevo "Drugi kalendari" → "+" → "Iz URL-a" → zalijepite link.</li>
+        <li><b>Outlook:</b> "Dodaj kalendar" → "Pretplati se s weba" → zalijepite link.</li>
+        <li><b>Telefon:</b> kalendar dodan u Google ili Outlook pojavljuje se i na telefonu.</li>
+      </ol>
+      <p class="tk-small tk-muted" style="margin:0">Link je lični: ko ga ima, vidi vaše rokove. Ako ga podijelite greškom, napravite novi.</p>
+      <button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" id="calendarReset" style="align-self:flex-start">${ICONS.refresh}<span>Napravi novi link</span></button>`;
+  }
+
+  $("calendarBody").addEventListener("click", async (event) => {
+    try {
+      if (event.target.closest("#calendarShow")) {
+        renderCalendar((await api("/api/account/calendar")).url);
+      } else if (event.target.closest("#calendarCopy")) {
+        const input = $("calendarUrl");
+        input.select();
+        try {
+          await navigator.clipboard.writeText(input.value);
+        } catch {
+          document.execCommand("copy");
+        }
+        showToast("Link je kopiran.", "success");
+      } else if (event.target.closest("#calendarReset")) {
+        if (!(await confirmDialog({ title: "Napraviti novi link?", message: "Stari link prestaje raditi; kalendar treba ponovo dodati s novim linkom.", confirmLabel: "Novi link" }))) return;
+        renderCalendar((await api("/api/account/calendar/reset", { method: "POST" })).url);
+        showToast("Napravljen je novi link.", "success");
+      }
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  });
+
+  /* ---------------------------------------------------------------- backup */
+
+  $("backupNowBtn").innerHTML = `${ICONS.download}<span>Napravi backup sada</span>`;
+
+  function renderBackups(items) {
+    const size = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+    $("backupList").innerHTML = items.length
+      ? `<div class="tk-list">${items.slice(0, 8).map((b) => `<div class="tk-list-item">
+          <span class="tk-stat-icon ${b.type === "dokumenti" ? "is-amber" : ""}">${b.type === "dokumenti" ? ICONS.file : ICONS.shield}</span>
+          <span class="tk-list-main"><span class="tk-list-title">${b.type === "dokumenti" ? "Baza + dokumenti" : "Baza"} · ${escapeHtml(formatDate(b.created_at, true))}</span><span class="tk-list-sub">${escapeHtml(b.name)} · ${size(b.size)}</span></span>
+          <a class="tk-btn tk-btn-sm" href="/api/account/backups/${encodeURIComponent(b.name)}">${ICONS.download}<span>Preuzmi</span></a></div>`).join("")}</div>`
+      : '<div class="tk-card-body tk-small tk-muted">Još nema backupa. Prvi nastaje noćas u 02:00 ili odmah dugmetom gore.</div>';
+  }
+
+  async function loadBackups() {
+    renderBackups((await api("/api/account/backups")).items || []);
+    $("backupCard").hidden = false;
+  }
+
+  async function createBackup(files, button) {
+    button.disabled = true;
+    try {
+      const data = await api("/api/account/backups", { method: "POST", json: { files } });
+      renderBackups(data.items || []);
+      showToast(files ? "Backup baze i dokumenata je napravljen." : "Backup baze je napravljen.", "success");
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+  $("backupNowBtn").addEventListener("click", (e) => createBackup(false, e.currentTarget));
+  $("backupFilesBtn").addEventListener("click", (e) => createBackup(true, e.currentTarget));
 
   /* ---------------------------------------------------------------- start */
 

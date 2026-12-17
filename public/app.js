@@ -47,6 +47,7 @@ const itemSearchInput = document.getElementById("itemSearch");
 const itemFilterSelect = document.getElementById("itemFilter");
 const compactTableBtn = document.getElementById("compactTableBtn");
 const laptopViewBtn = document.getElementById("laptopViewBtn");
+const altPricesBtn = document.getElementById("altPricesBtn");
 const collapseAllBtn = document.getElementById("collapseAllBtn");
 const expandAllBtn = document.getElementById("expandAllBtn");
 const rowQualitySummaryEl = document.getElementById("rowQualitySummary");
@@ -116,6 +117,21 @@ function toNum(value) {
   }
   const num = Number(normalized);
   return Number.isFinite(num) ? num : 0;
+}
+
+// Novac se uvijek vodi na 2 decimale (zaokruživanje pola naviše, kao round() u PHP-u i ROUND u Excelu).
+function round2(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  const cents = Math.round(Number((Math.abs(num) * 100).toPrecision(15)));
+  return (num < 0 && cents !== 0 ? -cents : cents) / 100;
+}
+
+// Cijena upisana u polje: prazno ostaje prazno, inače tačno 2 decimale sa zarezom (12,345 -> 12,35; 12 -> 12,00).
+function formatPriceInput(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  return round2(toNum(raw)).toFixed(2).replace(".", ",");
 }
 
 const NUMERIC_INPUT_SELECTOR = [
@@ -579,7 +595,7 @@ function renderImportSummary(result) {
   if (!importSummaryEl) return;
   const categoryCounts = new Map();
   result.rows.forEach((row) => categoryCounts.set(row.category, (categoryCounts.get(row.category) || 0) + 1));
-  const total = result.rows.reduce((sum, row) => sum + toNum(row.qty) * toNum(row.price), 0);
+  const total = result.rows.reduce((sum, row) => round2(sum + round2(toNum(row.qty) * round2(toNum(row.price)))), 0);
   const warningCount = result.rows.filter((row) => !String(row.description || "").trim() || !String(row.unit || "").trim() || toNum(row.qty) <= 0).length;
   importSummaryEl.innerHTML = `
     <div class="import-summary-grid">
@@ -966,8 +982,8 @@ function normalizeScenarioName(value, fallback) {
 function formatBam(value) {
   const num = Number(value);
   const safe = Number.isFinite(num) ? num : 0;
-  const sign = safe < 0 ? "-" : "";
-  const abs = Math.abs(safe);
+  const sign = round2(safe) < 0 ? "-" : "";
+  const abs = Math.abs(round2(safe));
   const fixed = abs.toFixed(2);
   const parts = fixed.split(".");
   const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -994,14 +1010,14 @@ function toRoman(num) {
 
 function rowNet(row) {
   const qty = toNum(row.qty);
-  const price = toNum(row.price);
-  return qty * price;
+  const price = round2(toNum(row.price));
+  return round2(qty * price);
 }
 
 function rowAltTotal(row, field) {
   const qty = toNum(row?.qty);
-  const price = toNum(row?.[field]);
-  return qty * price;
+  const price = round2(toNum(row?.[field]));
+  return round2(qty * price);
 }
 
 function normalizeMaterialEntries(entries) {
@@ -1016,7 +1032,7 @@ function normalizeMaterialEntries(entries) {
 }
 
 function materialMarkupValue(entry, rate) {
-  return toNum(entry?.price) * (1 + rate / 100);
+  return round2(round2(toNum(entry?.price)) * (1 + rate / 100));
 }
 
 function renderMaterialsCell(row, toneClass = "") {
@@ -1026,15 +1042,15 @@ function renderMaterialsCell(row, toneClass = "") {
   const bodyHtml = entries.map((entry) => `
     <div class="material-entry" data-material-id="${escapeAttr(entry.id)}">
       <input data-material-field="name" type="text" value="${escapeAttr(entry.name)}" placeholder="Materijal" />
-      <input data-material-field="price" type="text" inputmode="decimal" value="${escapeAttr(entry.price)}" placeholder="Cijena" />
+      <input data-material-field="price" type="text" inputmode="decimal" value="${escapeAttr(formatPriceInput(entry.price))}" placeholder="Cijena" />
       ${MATERIAL_MARKUP_RATES.map((rate) => `<span>${formatBam(materialMarkupValue(entry, rate))}</span>`).join("")}
       <button type="button" data-action="remove-material-entry">X</button>
     </div>
   `).join("");
   const totals = MATERIAL_MARKUP_RATES.map((rate) =>
-    entries.reduce((acc, entry) => acc + materialMarkupValue(entry, rate), 0)
+    round2(entries.reduce((acc, entry) => acc + materialMarkupValue(entry, rate), 0))
   );
-  const baseTotal = entries.reduce((acc, entry) => acc + toNum(entry?.price), 0);
+  const baseTotal = round2(entries.reduce((acc, entry) => acc + round2(toNum(entry?.price)), 0));
   return `
     <div class="materials-cell-box ${toneClass}">
       <div class="material-entry material-entry-head">
@@ -1164,7 +1180,7 @@ function normalizeCalcTableStructure() {
 
   const specTitleCell = calcTable.querySelector("thead tr.spec-title th");
   if (specTitleCell) {
-    specTitleCell.colSpan = 16;
+    specTitleCell.colSpan = altPricesVisible() ? 16 : 10;
   }
 
   const headerRow = calcTable.querySelector("thead tr:not(.spec-title)");
@@ -1245,8 +1261,8 @@ function computeCategoryTotals(categoriesInOrder) {
     const baseTotal = rows
       .filter((row) => normalizeCategory(row.category) === category)
       .reduce((acc, row) => acc + rowNet(row), 0);
-    const adjustedTotal = baseTotal * (1 - getCategoryDiscountRate(category) / 100);
-    baseTotals.set(category, baseTotal);
+    const adjustedTotal = round2(round2(baseTotal) * (1 - getCategoryDiscountRate(category) / 100));
+    baseTotals.set(category, round2(baseTotal));
     adjustedTotals.set(category, adjustedTotal);
   });
 
@@ -1385,7 +1401,7 @@ function renderTable() {
     titleRow.dataset.category = category;
 
     const titleCell = document.createElement("td");
-    titleCell.colSpan = 15;
+    titleCell.colSpan = altPricesVisible() ? 15 : 9;
     const titleContent = document.createElement("div");
     titleContent.className = "category-title-content";
     const toggleBtn = document.createElement("button");
@@ -1429,13 +1445,13 @@ function renderTable() {
         <td class="materials-cell">${renderMaterialsCell(row, materialsToneClass)}</td>
         <td><input data-field="unit" type="text" value="${escapeAttr(row.unit)}" placeholder="kom, m2..." /></td>
         <td><input data-field="qty" type="text" inputmode="decimal" value="${escapeAttr(row.qty)}" /></td>
-        <td><input data-field="price" type="text" inputmode="decimal" value="${escapeAttr(row.price)}"${lockedPriceAttrs} /></td>
+        <td><input data-field="price" type="text" inputmode="decimal" value="${escapeAttr(formatPriceInput(row.price))}"${lockedPriceAttrs} /></td>
         <td class="row-net">${formatRowNetDisplay(row)}</td>
-        <td class="calc-col-alt1"><input data-field="altPrice1" type="text" inputmode="decimal" value="${escapeAttr(row.altPrice1 ?? "")}"${lockedPriceAttrs} /></td>
+        <td class="calc-col-alt1"><input data-field="altPrice1" type="text" inputmode="decimal" value="${escapeAttr(formatPriceInput(row.altPrice1))}"${lockedPriceAttrs} /></td>
         <td class="row-alt-total calc-col-alt1" data-total-field="altPrice1">${formatAltTotalDisplay(row, "altPrice1")}</td>
-        <td class="calc-col-alt2"><input data-field="altPrice2" type="text" inputmode="decimal" value="${escapeAttr(row.altPrice2 ?? "")}"${lockedPriceAttrs} /></td>
+        <td class="calc-col-alt2"><input data-field="altPrice2" type="text" inputmode="decimal" value="${escapeAttr(formatPriceInput(row.altPrice2))}"${lockedPriceAttrs} /></td>
         <td class="row-alt-total calc-col-alt2" data-total-field="altPrice2">${formatAltTotalDisplay(row, "altPrice2")}</td>
-        <td class="calc-col-alt3"><input data-field="altPrice3" type="text" inputmode="decimal" value="${escapeAttr(row.altPrice3 ?? "")}"${lockedPriceAttrs} /></td>
+        <td class="calc-col-alt3"><input data-field="altPrice3" type="text" inputmode="decimal" value="${escapeAttr(formatPriceInput(row.altPrice3))}"${lockedPriceAttrs} /></td>
         <td class="row-alt-total calc-col-alt3" data-total-field="altPrice3">${formatAltTotalDisplay(row, "altPrice3")}</td>
         <td><textarea data-field="altDescription" class="calc-alt-description-input" rows="2" placeholder="Dodatni opis">${escapeAttr(row.altDescription ?? "")}</textarea></td>
         <td class="row-actions">
@@ -1463,14 +1479,14 @@ function renderTable() {
     });
 
     const categoryAltTotals = ALT_PRICE_FIELDS.map((field) =>
-      categoryRows.reduce((acc, row) => acc + rowAltTotal(row, field), 0)
+      round2(categoryRows.reduce((acc, row) => acc + rowAltTotal(row, field), 0))
     );
     const subtotalRow = document.createElement("tr");
     subtotalRow.className = "category-subtotal-row";
     subtotalRow.setAttribute("data-category", category);
     subtotalRow.innerHTML = `
       <td colspan="7">UKUPNO</td>
-      <td class="category-subtotal-net">${formatBam(categoryNet * (1 - getCategoryDiscountRate(category) / 100))}</td>
+      <td class="category-subtotal-net">${formatBam(round2(round2(categoryNet) * (1 - getCategoryDiscountRate(category) / 100)))}</td>
       <td class="category-subtotal-alt calc-col-alt1"></td>
       <td class="category-subtotal-alt calc-col-alt1" data-alt-field="altPrice1">${formatBam(categoryAltTotals[0])}</td>
       <td class="category-subtotal-alt calc-col-alt2"></td>
@@ -1485,6 +1501,37 @@ function renderTable() {
 
   refreshComputedSections();
   applyTableFilters();
+  updateAltPricesButton();
+}
+
+// Kolone "Cijene 1-3" (uporedne cijene) su početno sakrivene; izbor se pamti.
+function altPricesVisible() {
+  return !document.body.classList.contains("calc-alt-hidden");
+}
+
+function altPricesFilled() {
+  return rows.some((row) => ALT_PRICE_FIELDS.some((field) => String(row?.[field] ?? "").trim() !== ""));
+}
+
+function updateAltPricesButton() {
+  if (!altPricesBtn) return;
+  const visible = altPricesVisible();
+  altPricesBtn.setAttribute("aria-pressed", visible ? "true" : "false");
+  altPricesBtn.textContent = visible ? "Sakrij cijene 1–3" : (altPricesFilled() ? "Cijene 1–3 •" : "Cijene 1–3");
+  altPricesBtn.title = !visible && altPricesFilled()
+    ? "Sakrivene kolone sadrže unesene cijene"
+    : "Dodatne kolone za uporedne cijene (npr. ponude dobavljača)";
+}
+
+function setAltPricesVisible(visible) {
+  document.body.classList.toggle("calc-alt-hidden", !visible);
+  safeLocalStorageSet("tender_alt_prices", visible ? "1" : "0");
+  const calcTable = document.getElementById("calcTable");
+  const specTitleCell = calcTable?.querySelector("thead tr.spec-title th");
+  if (specTitleCell) specTitleCell.colSpan = visible ? 16 : 10;
+  calcTable?.querySelectorAll("tr.category-title-row > td:first-child").forEach((td) => { td.colSpan = visible ? 15 : 9; });
+  updateAltPricesButton();
+  resizeAllDescriptions();
 }
 
 function autoResizeDescription(el) {
@@ -1506,8 +1553,8 @@ function renderDedicatedPrintTable() {
   const categorySections = orderedCategories().map((category, categoryIndex) => {
     const categoryRows = rows.filter((row) => normalizeCategory(row.category) === category);
     ensureCategoryRowCodes(categoryRows);
-    const categoryNet = categoryRows.reduce((sum, row) => sum + rowNet(row), 0)
-      * (1 - getCategoryDiscountRate(category) / 100);
+    const categoryNet = round2(round2(categoryRows.reduce((sum, row) => sum + rowNet(row), 0))
+      * (1 - getCategoryDiscountRate(category) / 100));
     const detailRows = categoryRows.map((row) => {
       const nonPriced = isNonPricedRow(row);
       const parent = isParentRow(row);
@@ -1519,7 +1566,7 @@ function renderDedicatedPrintTable() {
           <td>${escapeHtml(row.description2 || "")}</td>
           <td class="print-col-unit">${escapeHtml(row.unit || "")}</td>
           <td class="print-col-number">${escapeHtml(row.qty || "")}</td>
-          <td class="print-col-number">${nonPriced ? "" : formatBam(toNum(row.price))}</td>
+          <td class="print-col-number">${nonPriced ? "" : formatBam(round2(toNum(row.price)))}</td>
           <td class="print-col-number print-row-total">${nonPriced ? "" : formatBam(rowNet(row))}</td>
         </tr>`;
     }).join("");
@@ -1593,19 +1640,19 @@ function renderGrandTotals(vatRate) {
     const categoryBase = rows
       .filter((row) => normalizeCategory(row.category) === category)
       .reduce((inner, row) => inner + rowNet(row), 0);
-    const categoryAdjusted = categoryBase * (1 - getCategoryDiscountRate(category) / 100);
-    return acc + categoryAdjusted;
+    const categoryAdjusted = round2(round2(categoryBase) * (1 - getCategoryDiscountRate(category) / 100));
+    return round2(acc + categoryAdjusted);
   }, 0);
-  const sumVat = (sumNet * vatRate) / 100;
-  const sumGross = sumNet + sumVat;
+  const sumVat = round2((sumNet * vatRate) / 100);
+  const sumGross = round2(sumNet + sumVat);
 
   sumNetEl.textContent = formatBam(sumNet);
   sumVatEl.textContent = formatBam(sumVat);
   sumGrossEl.textContent = formatBam(sumGross);
   ALT_SUMMARY_FIELDS.forEach(({ field, netEl, vatEl, grossEl }) => {
-    const altNet = rows.reduce((acc, row) => acc + rowAltTotal(row, field), 0);
-    const altVat = (altNet * vatRate) / 100;
-    const altGross = altNet + altVat;
+    const altNet = round2(rows.reduce((acc, row) => acc + rowAltTotal(row, field), 0));
+    const altVat = round2((altNet * vatRate) / 100);
+    const altGross = round2(altNet + altVat);
     if (netEl) netEl.textContent = formatBam(altNet);
     if (vatEl) vatEl.textContent = formatBam(altVat);
     if (grossEl) grossEl.textContent = formatBam(altGross);
@@ -1654,7 +1701,7 @@ function renderReductionScenarios(maxBasePrice) {
 
   reductionScenarios.forEach((scenario, idx) => {
     const rate = Math.min(100, Math.max(0, toNum(scenario.rate)));
-    const price = maxBasePrice * (1 - rate / 100);
+    const price = round2(maxBasePrice * (1 - rate / 100));
     const tr = document.createElement("tr");
     tr.setAttribute("data-scenario-id", String(scenario.id));
     tr.innerHTML = `
@@ -1684,7 +1731,7 @@ function categoryScenarioNetTotal(scenario, categoriesInOrder, baseTotals) {
   return categoriesInOrder.reduce((acc, category) => {
     const categoryNet = baseTotals.get(category) || 0;
     const rate = Math.min(100, Math.max(0, toNum(scenario.rates[category] ?? "0")));
-    return acc + categoryNet * (1 - rate / 100);
+    return round2(acc + round2(categoryNet * (1 - rate / 100)));
   }, 0);
 }
 
@@ -2002,13 +2049,13 @@ function exportExcel() {
 
   const vatRate = Math.max(0, toNum(vatRateInput.value));
   const { adjustedTotals } = computeCategoryTotals(categoriesInOrder);
-  const sumNet = categoriesInOrder.reduce((acc, category) => acc + (adjustedTotals.get(category) || 0), 0);
-  const sumVat = (sumNet * vatRate) / 100;
-  const sumGross = sumNet + sumVat;
+  const sumNet = round2(categoriesInOrder.reduce((acc, category) => acc + (adjustedTotals.get(category) || 0), 0));
+  const sumVat = round2((sumNet * vatRate) / 100);
+  const sumGross = round2(sumNet + sumVat);
   const altTotals = ALT_SUMMARY_FIELDS.map(({ field }) => {
-    const net = rows.reduce((acc, row) => acc + rowAltTotal(row, field), 0);
-    const vat = (net * vatRate) / 100;
-    const gross = net + vat;
+    const net = round2(rows.reduce((acc, row) => acc + rowAltTotal(row, field), 0));
+    const vat = round2((net * vatRate) / 100);
+    const gross = round2(net + vat);
     return { field, net, vat, gross };
   });
 
@@ -2064,10 +2111,10 @@ function exportExcel() {
         + `<Cell ss:StyleID="sText"><Data ss:Type="String">${xmlEscape(row.description || "")}</Data></Cell>`
         + `<Cell ss:StyleID="sText"><Data ss:Type="String">${xmlEscape(row.description2 || "")}</Data></Cell>`
         + `<Cell ss:StyleID="sCenter"><Data ss:Type="String">${xmlEscape(row.unit || "")}</Data></Cell>`
-        + (nonPriced ? '<Cell ss:StyleID="sNumber"/><Cell ss:StyleID="sMoney"/><Cell ss:StyleID="sMoney"/>' : `<Cell ss:StyleID="sNumber"><Data ss:Type="Number">${toNum(row.qty)}</Data></Cell><Cell ss:StyleID="sMoney"><Data ss:Type="Number">${toNum(row.price)}</Data></Cell><Cell ss:StyleID="sMoney" ss:Formula="=RC[-2]*RC[-1]"><Data ss:Type="Number">${rowNet(row)}</Data></Cell>`)
-        + (nonPriced ? '<Cell ss:StyleID="sMoneyAlt1"/><Cell ss:StyleID="sMoneyAlt1"/>' : `<Cell ss:StyleID="sMoneyAlt1"><Data ss:Type="Number">${toNum(row.altPrice1)}</Data></Cell><Cell ss:StyleID="sMoneyAlt1" ss:Formula="=RC[-4]*RC[-1]"><Data ss:Type="Number">${rowAltTotal(row, "altPrice1")}</Data></Cell>`)
-        + (nonPriced ? '<Cell ss:StyleID="sMoneyAlt2"/><Cell ss:StyleID="sMoneyAlt2"/>' : `<Cell ss:StyleID="sMoneyAlt2"><Data ss:Type="Number">${toNum(row.altPrice2)}</Data></Cell><Cell ss:StyleID="sMoneyAlt2" ss:Formula="=RC[-6]*RC[-1]"><Data ss:Type="Number">${rowAltTotal(row, "altPrice2")}</Data></Cell>`)
-        + (nonPriced ? '<Cell ss:StyleID="sMoneyAlt3"/><Cell ss:StyleID="sMoneyAlt3"/>' : `<Cell ss:StyleID="sMoneyAlt3"><Data ss:Type="Number">${toNum(row.altPrice3)}</Data></Cell><Cell ss:StyleID="sMoneyAlt3" ss:Formula="=RC[-8]*RC[-1]"><Data ss:Type="Number">${rowAltTotal(row, "altPrice3")}</Data></Cell>`)
+        + (nonPriced ? '<Cell ss:StyleID="sNumber"/><Cell ss:StyleID="sMoney"/><Cell ss:StyleID="sMoney"/>' : `<Cell ss:StyleID="sNumber"><Data ss:Type="Number">${toNum(row.qty)}</Data></Cell><Cell ss:StyleID="sMoney"><Data ss:Type="Number">${round2(toNum(row.price))}</Data></Cell><Cell ss:StyleID="sMoney" ss:Formula="=ROUND(RC[-2]*RC[-1],2)"><Data ss:Type="Number">${rowNet(row)}</Data></Cell>`)
+        + (nonPriced ? '<Cell ss:StyleID="sMoneyAlt1"/><Cell ss:StyleID="sMoneyAlt1"/>' : `<Cell ss:StyleID="sMoneyAlt1"><Data ss:Type="Number">${round2(toNum(row.altPrice1))}</Data></Cell><Cell ss:StyleID="sMoneyAlt1" ss:Formula="=ROUND(RC[-4]*RC[-1],2)"><Data ss:Type="Number">${rowAltTotal(row, "altPrice1")}</Data></Cell>`)
+        + (nonPriced ? '<Cell ss:StyleID="sMoneyAlt2"/><Cell ss:StyleID="sMoneyAlt2"/>' : `<Cell ss:StyleID="sMoneyAlt2"><Data ss:Type="Number">${round2(toNum(row.altPrice2))}</Data></Cell><Cell ss:StyleID="sMoneyAlt2" ss:Formula="=ROUND(RC[-6]*RC[-1],2)"><Data ss:Type="Number">${rowAltTotal(row, "altPrice2")}</Data></Cell>`)
+        + (nonPriced ? '<Cell ss:StyleID="sMoneyAlt3"/><Cell ss:StyleID="sMoneyAlt3"/>' : `<Cell ss:StyleID="sMoneyAlt3"><Data ss:Type="Number">${round2(toNum(row.altPrice3))}</Data></Cell><Cell ss:StyleID="sMoneyAlt3" ss:Formula="=ROUND(RC[-8]*RC[-1],2)"><Data ss:Type="Number">${rowAltTotal(row, "altPrice3")}</Data></Cell>`)
         + `<Cell ss:StyleID="sText"><Data ss:Type="String">${xmlEscape(row.altDescription || "")}</Data></Cell>`
         + "</Row>"
       );
@@ -2076,10 +2123,10 @@ function exportExcel() {
     const categoryDiscountRate = getCategoryDiscountRate(category);
     const categoryAdjustedTotal = adjustedTotals.get(category) || 0;
     const categoryAltTotals = ALT_PRICE_FIELDS.map((field) =>
-      categoryRows.reduce((acc, row) => acc + rowAltTotal(row, field), 0)
+      round2(categoryRows.reduce((acc, row) => acc + rowAltTotal(row, field), 0))
     );
     const subtotalFormula = categoryRows.length
-      ? `=SUM(R${firstDetailRow}C7:R${lastDetailRow}C7)*(1-${categoryDiscountRate}/100)`
+      ? `=ROUND(SUM(R${firstDetailRow}C7:R${lastDetailRow}C7)*(1-${categoryDiscountRate}/100),2)`
       : "=0";
     const subtotalRow = pushRow(
       '<Row ss:Height="24">'
@@ -2118,7 +2165,7 @@ function exportExcel() {
   const sumVatRow = pushRow(
     "<Row>"
     + '<Cell ss:MergeAcross="5" ss:StyleID="sSummaryLabel"><Data ss:Type="String">Iznos PDV-a</Data></Cell>'
-    + `<Cell ss:StyleID="sSummaryValue" ss:Formula="=R${sumNetRow}C7*R${vatRow}C7/100"><Data ss:Type="Number">${sumVat}</Data></Cell>`
+    + `<Cell ss:StyleID="sSummaryValue" ss:Formula="=ROUND(R${sumNetRow}C7*R${vatRow}C7/100,2)"><Data ss:Type="Number">${sumVat}</Data></Cell>`
     + '<Cell ss:MergeAcross="6" ss:StyleID="sSummaryValue"><Data ss:Type="String"></Data></Cell>'
     + "</Row>"
   );
@@ -2507,10 +2554,10 @@ function exportBasicExcel() {
   const vatRate = Math.max(0, toNum(vatRateInput?.value));
   const sumNet = categoriesInOrder.reduce((acc, category) => {
     const categoryRows = rows.filter((row) => normalizeCategory(row.category) === category);
-    return acc + categoryRows.reduce((rowAcc, row) => rowAcc + rowNet(row), 0);
+    return round2(acc + categoryRows.reduce((rowAcc, row) => rowAcc + rowNet(row), 0));
   }, 0);
-  const sumVat = (sumNet * vatRate) / 100;
-  const sumGross = sumNet + sumVat;
+  const sumVat = round2((sumNet * vatRate) / 100);
+  const sumGross = round2(sumNet + sumVat);
 
   const rowXml = [];
   let excelRow = 0;
@@ -2550,12 +2597,12 @@ function exportBasicExcel() {
         + `<Cell ss:StyleID="sCenter"><Data ss:Type="String">${xmlEscape(row.itemCode || "")}</Data></Cell>`
         + `<Cell ss:StyleID="sText"><Data ss:Type="String">${xmlEscape(row.description || "")}</Data></Cell>`
         + `<Cell ss:StyleID="sCenter"><Data ss:Type="String">${xmlEscape(row.unit || "")}</Data></Cell>`
-        + (nonPriced ? '<Cell ss:StyleID="sNumber"/><Cell ss:StyleID="sMoney"/><Cell ss:StyleID="sMoney"/>' : `<Cell ss:StyleID="sNumber"><Data ss:Type="Number">${toNum(row.qty)}</Data></Cell><Cell ss:StyleID="sMoney"><Data ss:Type="Number">${toNum(row.price)}</Data></Cell><Cell ss:StyleID="sMoney" ss:Formula="=RC[-2]*RC[-1]"><Data ss:Type="Number">${rowNet(row)}</Data></Cell>`)
+        + (nonPriced ? '<Cell ss:StyleID="sNumber"/><Cell ss:StyleID="sMoney"/><Cell ss:StyleID="sMoney"/>' : `<Cell ss:StyleID="sNumber"><Data ss:Type="Number">${toNum(row.qty)}</Data></Cell><Cell ss:StyleID="sMoney"><Data ss:Type="Number">${round2(toNum(row.price))}</Data></Cell><Cell ss:StyleID="sMoney" ss:Formula="=ROUND(RC[-2]*RC[-1],2)"><Data ss:Type="Number">${rowNet(row)}</Data></Cell>`)
         + "</Row>"
       );
     });
 
-    const categoryTotal = categoryRows.reduce((acc, row) => acc + rowNet(row), 0);
+    const categoryTotal = round2(categoryRows.reduce((acc, row) => acc + rowNet(row), 0));
     const subtotalRow = pushRow(
       '<Row ss:Height="24">'
       + '<Cell ss:MergeAcross="4" ss:StyleID="sSubtotalLabel"><Data ss:Type="String">UKUPNO</Data></Cell>'
@@ -3067,7 +3114,7 @@ rowsBody.addEventListener("change", (event) => {
     const materialRow = target.closest("[data-material-id]");
     if (!tr || !materialRow) return;
     if (materialField === "price") {
-      target.value = target.value.replace(/\./g, ",");
+      target.value = formatPriceInput(target.value);
     }
     updateMaterialEntry(
       Number(tr.getAttribute("data-row-id")),
@@ -3083,7 +3130,7 @@ rowsBody.addEventListener("change", (event) => {
   }
   if (!field) return;
   if (field === "qty" || field === "price" || ALT_PRICE_FIELDS.includes(field)) {
-    target.value = target.value.replace(/\./g, ",");
+    target.value = field === "qty" ? target.value.replace(/\./g, ",") : formatPriceInput(target.value);
     const tr = target.closest("tr[data-row-id]");
     if (!tr) return;
     const rowId = Number(tr.getAttribute("data-row-id"));
@@ -3136,7 +3183,7 @@ if (reductionScenariosBody) {
       const priceCell = tr.children[2];
       if (priceCell) {
         const rate = Math.min(100, Math.max(0, toNum(scenario.rate)));
-        priceCell.textContent = formatBam(fixedBaseNet * (1 - rate / 100));
+        priceCell.textContent = formatBam(round2(fixedBaseNet * (1 - rate / 100)));
       }
       saveState();
     }
@@ -3157,7 +3204,7 @@ if (reductionScenariosBody) {
     const priceCell = tr.children[2];
     if (priceCell) {
       const rate = Math.min(100, Math.max(0, toNum(scenario.rate)));
-      priceCell.textContent = formatBam(fixedBaseNet * (1 - rate / 100));
+      priceCell.textContent = formatBam(round2(fixedBaseNet * (1 - rate / 100)));
     }
     saveState();
   });
@@ -3381,6 +3428,10 @@ if (laptopViewBtn) {
   setLaptopView(safeLocalStorageGet("tender_laptop_view") === "1");
   laptopViewBtn.addEventListener("click", () => setLaptopView(!document.body.classList.contains("laptop-view")));
   window.addEventListener("resize", fitLaptopTable);
+}
+if (altPricesBtn) {
+  setAltPricesVisible(safeLocalStorageGet("tender_alt_prices") === "1");
+  altPricesBtn.addEventListener("click", () => setAltPricesVisible(!altPricesVisible()));
 }
 if (compactTableBtn) {
   compactTableBtn.addEventListener("click", () => {

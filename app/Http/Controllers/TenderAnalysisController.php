@@ -6,8 +6,10 @@ use App\Jobs\AnalyzeTenderJob;
 use App\Jobs\AnswerTenderQuestionJob;
 use App\Jobs\AssessTenderJob;
 use App\Jobs\DraftTenderLetterJob;
+use App\Jobs\ReadOpeningJob;
 use App\Models\TenderDraft;
 use App\Models\CompanyDocument;
+use App\Models\CompanyReference;
 use App\Models\TenderAnalysis;
 use App\Models\TenderDocument;
 use App\Models\TenderQuestion;
@@ -15,6 +17,7 @@ use App\Models\User;
 use App\Services\TenderAi\ClaudeTenderAiClient;
 use App\Services\TenderAi\DocumentTextExtractor;
 use App\Services\TenderAi\TenderAiClient;
+use App\Services\TenderAi\OpeningRecordSchema;
 use App\Services\TenderAi\TenderAnalysisSchema;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -45,7 +48,7 @@ class TenderAnalysisController extends Controller
     {
         $user = $this->user($request);
         $analysis = TenderAnalysis::with('user')->find($id);
-        abort_if(!$analysis || (!$user->is_admin && $analysis->user_id !== $user->id), 404);
+        abort_if(!$analysis || (!$user->is_admin && $analysis->user_id !== $user->id && !$analysis->isAssignedTo($user->id)), 404);
 
         return $analysis;
     }
@@ -145,17 +148,25 @@ class TenderAnalysisController extends Controller
         ];
     }
 
-    public function store(Request $request)
-    {
-        $user = $this->user($request);
-        $files = $request->file('files');
-        $files = is_array($files) ? array_values($files) : ($files ? [$files] : []);
+    /** Dokument koji se spremao kad je izvlačenje teksta palo (za poruku korisniku). */
+    private ?UploadedFile $failedFile = null;
 
+    /** @return list<UploadedFile|mixed> */
+    private function uploadedFiles(Request $request): array
+    {
+        $files = $request->file('files');
+
+        return is_array($files) ? array_values($files) : ($files ? [$files] : []);
+    }
+
+    /** Provjera tipa, veličine i potpisa uploadovanih dokumenata; null znači da je sve u redu. */
+    private function validateUploads(array $files)
+    {
         if (!$files) {
             return $this->error('no_files', 'Odaberite barem jedan dokument.', 422);
         }
         if (count($files) > self::MAX_FILES) {
-            return $this->error('too_many_files', 'Najviše '.self::MAX_FILES.' dokumenata po analizi.', 422);
+            return $this->error('too_many_files', 'Najviše '.self::MAX_FILES.' dokumenata odjednom.', 422);
         }
 
         $total = 0;
@@ -183,6 +194,196 @@ class TenderAnalysisController extends Controller
             return $this->error('total_too_large', 'Ukupna veličina dokumenata je veća od 150 MB.', 422);
         }
 
+        return null;
+    }
+
+    /**
+     * Sprema dokumente uz analizu (Word/Excel se pretvaraju u tekst). Baca RuntimeException kad dokument nije čitljiv.
+     *
+     * @return list<TenderDocument>
+     */
+    private function storeDocuments(TenderAnalysis $analysis, array $files, string $role, string $prefix = ''): array
+    {
+        $disk = Storage::disk('local');
+        $saved = [];
+        foreach ($files as $index => $file) {
+            $this->failedFile = $file;
+            $extension = strtolower($file->getClientOriginalExtension());
+            $basename = $prefix.($index + 1).'.'.$extension;
+            $path = $analysis->storageDirectory().'/'.$basename;
+            $disk->putFileAs($analysis->storageDirectory(), $file, $basename);
+            $kind = $extension === 'pdf' ? TenderDocument::KIND_PDF : TenderDocument::KIND_TEXT;
+            if ($kind === TenderDocument::KIND_TEXT) {
+                $disk->put($path.'.txt', $this->extractor->extract($disk->path($path), $extension));
+            }
+            $saved[] = TenderDocument::create([
+                'analysis_id' => $analysis->id,
+                'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
+                'path' => $path,
+                'kind' => $kind,
+                'mime_type' => $extension === 'pdf' ? 'application/pdf' : ($file->getMimeType() ?: 'application/octet-stream'),
+                'size' => $file->getSize(),
+                'role' => $role,
+            ]);
+        }
+        $this->failedFile = null;
+
+        return $saved;
+    }
+
+    private function unreadableMessage(\RuntimeException $e, ?UploadedFile $file): string
+    {
+        $name = $file ? $file->getClientOriginalName() : 'Dokument';
+
+        return match ($e->getMessage()) {
+            'empty_document' => "„{$name}” ne sadrži tekst.",
+            'document_too_large' => "„{$name}” sadrži previše teksta.",
+            default => "„{$name}” nije moguće pročitati.",
+        };
+    }
+
+    /**
+     * Izmjena ili pojašnjenje TD: dokumenti se dodaju analizi i Claude ponovo analizira cijelu dokumentaciju
+     * (izmjene imaju prednost). Prethodni rezultat se čuva za poređenje i kao rezerva ako obrada ne uspije.
+     */
+    public function amend(Request $request, int $id)
+    {
+        $analysis = $this->findAnalysis($request, $id);
+        if ($analysis->status !== TenderAnalysis::STATUS_COMPLETED || !$analysis->result) {
+            return $this->error('analysis_not_ready', 'Izmjena se može dodati samo završenoj analizi.', 409);
+        }
+        $files = $this->uploadedFiles($request);
+        if ($error = $this->validateUploads($files)) {
+            return $error;
+        }
+
+        try {
+            $this->storeDocuments($analysis, $files, TenderDocument::ROLE_AMENDMENT, 'izmjena-'.now()->format('YmdHis').'-');
+        } catch (\RuntimeException $e) {
+            return $this->error($e->getMessage(), $this->unreadableMessage($e, $this->failedFile), 422);
+        }
+
+        $analysis->forceFill([
+            'previous_result' => $analysis->result,
+            'status' => TenderAnalysis::STATUS_QUEUED,
+            'error_code' => null,
+            'error_message' => null,
+            'started_at' => null,
+        ])->save();
+        AnalyzeTenderJob::dispatch($analysis->id);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Zapisnik o otvaranju ponuda: zamjenjuje raniji zapisnik i pokreće čitanje. */
+    public function storeOpening(Request $request, int $id)
+    {
+        $analysis = $this->findAnalysis($request, $id);
+        if ($analysis->status !== TenderAnalysis::STATUS_COMPLETED) {
+            return $this->error('analysis_not_ready', 'Zapisnik se može dodati kad je analiza završena.', 409);
+        }
+        if (in_array($analysis->opening_status, ['queued', 'processing'], true)) {
+            return $this->error('opening_busy', 'Zapisnik se već čita.', 409);
+        }
+        $files = $this->uploadedFiles($request);
+        if ($error = $this->validateUploads($files)) {
+            return $error;
+        }
+        $this->deleteOpeningDocuments($analysis);
+        try {
+            $this->storeDocuments($analysis, $files, TenderDocument::ROLE_OPENING, 'zapisnik-'.now()->format('YmdHis').'-');
+        } catch (\RuntimeException $e) {
+            return $this->error($e->getMessage(), $this->unreadableMessage($e, $this->failedFile), 422);
+        }
+        $analysis->forceFill(['opening_status' => 'queued', 'opening_error' => null])->save();
+        ReadOpeningJob::dispatch($analysis->id, $this->user($request)->id);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function destroyOpening(Request $request, int $id)
+    {
+        $analysis = $this->findAnalysis($request, $id);
+        if ($analysis->opening_status === 'processing') {
+            return $this->error('opening_busy', 'Zapisnik se upravo čita.', 409);
+        }
+        $this->deleteOpeningDocuments($analysis);
+        $analysis->forceFill(['opening_record' => null, 'opening_status' => null, 'opening_error' => null])->save();
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function deleteOpeningDocuments(TenderAnalysis $analysis): void
+    {
+        foreach ($analysis->openingDocuments()->get() as $document) {
+            Storage::disk('local')->delete([$document->path, $document->path.'.txt']);
+            $document->delete();
+        }
+    }
+
+    /**
+     * Konkurenti iz zapisnika o otvaranju: na koliko tendera su se javili, koliko puta su imali najnižu cijenu
+     * i za koliko su u prosjeku bili iznad ili ispod naše ponude.
+     */
+    public function competitors(Request $request)
+    {
+        $user = $this->user($request);
+        $analyses = TenderAnalysis::whereNotNull('opening_record')
+            ->when(!$user->is_admin, fn ($q) => $q->where('user_id', $user->id))->get();
+
+        $stats = [];
+        $ourLots = 0;
+        $ourWins = 0;
+        foreach ($analyses as $analysis) {
+            foreach ($analysis->opening_record['lots'] ?? [] as $lot) {
+                if ($lot['our_rank'] !== null) {
+                    $ourLots++;
+                    $ourWins += $lot['our_rank'] === 1 ? 1 : 0;
+                }
+                foreach ($lot['bidders'] as $bidder) {
+                    if ($bidder['ours']) {
+                        continue;
+                    }
+                    $key = OpeningRecordSchema::nameKey($bidder['name']);
+                    if ($key === '') {
+                        continue;
+                    }
+                    $s = $stats[$key] ??= ['name' => $bidder['name'], 'tenders' => [], 'lowest' => 0, 'vs_ours' => [], 'last' => ''];
+                    $s['tenders'][$analysis->id] = $analysis->title;
+                    $s['lowest'] += $bidder['rank'] === 1 ? 1 : 0;
+                    if ($bidder['price'] !== null && $lot['our_price']) {
+                        $s['vs_ours'][] = ($bidder['price'] / $lot['our_price'] - 1) * 100;
+                    }
+                    $s['last'] = max($s['last'], (string) ($analysis->opening_record['opening_date'] ?? '') ?: $analysis->updated_at->toDateString());
+                    $stats[$key] = $s;
+                }
+            }
+        }
+
+        $items = array_map(fn ($s) => [
+            'name' => $s['name'],
+            'tenders' => count($s['tenders']),
+            'lowest' => $s['lowest'],
+            'avg_vs_ours_pct' => $s['vs_ours'] ? round(array_sum($s['vs_ours']) / count($s['vs_ours']), 1) : null,
+            'last' => $s['last'],
+        ], array_values($stats));
+        usort($items, fn ($a, $b) => [$b['tenders'], $b['lowest']] <=> [$a['tenders'], $a['lowest']]);
+
+        return response()->json([
+            'competitors' => array_slice($items, 0, 50),
+            'our' => ['lots' => $ourLots, 'lowest' => $ourWins],
+            'tenders' => $analyses->count(),
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $user = $this->user($request);
+        $files = $this->uploadedFiles($request);
+        if ($error = $this->validateUploads($files)) {
+            return $error;
+        }
+
         $title = trim((string) $request->input('title', ''));
         if ($title === '') {
             $title = pathinfo($files[0]->getClientOriginalName(), PATHINFO_FILENAME);
@@ -194,34 +395,12 @@ class TenderAnalysisController extends Controller
             'status' => TenderAnalysis::STATUS_QUEUED,
         ]);
 
-        $disk = Storage::disk('local');
         try {
-            foreach ($files as $index => $file) {
-                $extension = strtolower($file->getClientOriginalExtension());
-                $path = $analysis->storageDirectory().'/'.($index + 1).'.'.$extension;
-                $disk->putFileAs($analysis->storageDirectory(), $file, basename($path));
-                $kind = $extension === 'pdf' ? TenderDocument::KIND_PDF : TenderDocument::KIND_TEXT;
-                if ($kind === TenderDocument::KIND_TEXT) {
-                    $disk->put($path.'.txt', $this->extractor->extract($disk->path($path), $extension));
-                }
-                $analysis->documents()->create([
-                    'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
-                    'path' => $path,
-                    'kind' => $kind,
-                    'mime_type' => $extension === 'pdf' ? 'application/pdf' : ($file->getMimeType() ?: 'application/octet-stream'),
-                    'size' => $file->getSize(),
-                ]);
-            }
+            $this->storeDocuments($analysis, $files, TenderDocument::ROLE_TD);
         } catch (\RuntimeException $e) {
             $this->purge($analysis);
-            $name = isset($file) ? $file->getClientOriginalName() : 'Dokument';
-            $message = match ($e->getMessage()) {
-                'empty_document' => "„{$name}” ne sadrži tekst.",
-                'document_too_large' => "„{$name}” sadrži previše teksta.",
-                default => "„{$name}” nije moguće pročitati.",
-            };
 
-            return $this->error($e->getMessage(), $message, 422);
+            return $this->error($e->getMessage(), $this->unreadableMessage($e, $this->failedFile), 422);
         }
 
         AnalyzeTenderJob::dispatch($analysis->id);
@@ -242,6 +421,12 @@ class TenderAnalysisController extends Controller
                 'input_tokens' => $analysis->input_tokens,
                 'output_tokens' => $analysis->output_tokens,
                 'cost_usd' => round((float) $analysis->cost_usd, 4),
+                'amending' => $analysis->previous_result !== null,
+                'opening_record' => $analysis->opening_record,
+                'opening_status' => $analysis->opening_status,
+                'opening_error' => $analysis->opening_error,
+                'opening_documents' => $analysis->openingDocuments()->get()->map(fn (TenderDocument $d) => ['id' => $d->id, 'name' => $d->original_name, 'size' => $d->size])->values(),
+                'revisions' => array_reverse($analysis->revisions ?? []),
                 'started_at' => $analysis->started_at?->toIso8601String(),
                 'pipeline_note' => $analysis->pipeline_note,
                 'assessment' => $analysis->assessment ? TenderAnalysisSchema::normalizeAssessment($analysis->assessment) : null,
@@ -256,6 +441,8 @@ class TenderAnalysisController extends Controller
                 'name' => $d->original_name,
                 'kind' => $d->kind,
                 'size' => $d->size,
+                'role' => $d->role,
+                'created_at' => $d->created_at?->toIso8601String(),
             ]),
             'questions' => $analysis->questions->map(fn (TenderQuestion $q) => $q->toPublicArray()),
             'archive' => $this->archiveMatches($analysis),
@@ -326,6 +513,8 @@ class TenderAnalysisController extends Controller
             return $this->error('analysis_busy', 'Analiza je već u toku.', 409);
         }
         $analysis->forceFill([
+            // Ponovljena završena analiza: stari rezultat služi za poređenje i za prenos označenih stavki.
+            'previous_result' => $analysis->status === TenderAnalysis::STATUS_COMPLETED && $analysis->result ? $analysis->result : null,
             'status' => TenderAnalysis::STATUS_QUEUED,
             'error_code' => null,
             'error_message' => null,
@@ -347,17 +536,31 @@ class TenderAnalysisController extends Controller
         if (!in_array($section, self::PROGRESS_SECTIONS, true) || $index === false || !isset($result[$section][$index])) {
             return $this->error('invalid_item', 'Stavka checkliste ne postoji.', 422);
         }
-        $note = mb_substr(trim((string) $request->input('note', '')), 0, 2000);
-        $done = filter_var($request->input('done', false), FILTER_VALIDATE_BOOL);
-
         $progress = $analysis->progress ?? [];
         $key = $section.'.'.$index;
-        if (!$done && $note === '') {
+        $entry = $progress[$key] ?? [];
+
+        $note = $request->has('note') ? mb_substr(trim((string) $request->input('note', '')), 0, 2000) : (string) ($entry['note'] ?? '');
+        $done = $request->has('done') ? filter_var($request->input('done', false), FILTER_VALIDATE_BOOL) : (bool) ($entry['done'] ?? false);
+        // Zaduženje: ko prikuplja stavku i do kada.
+        $assignee = $request->has('assignee_id') ? $request->input('assignee_id') : ($entry['assignee_id'] ?? null);
+        $assignee = $assignee === null || $assignee === '' ? null : filter_var($assignee, FILTER_VALIDATE_INT);
+        if ($assignee === false || ($assignee !== null && !User::where('id', $assignee)->where('is_active', true)->exists())) {
+            return $this->error('invalid_assignee', 'Odabrani korisnik ne postoji ili nije aktivan.', 422);
+        }
+        $due = $request->has('due') ? trim((string) $request->input('due', '')) : (string) ($entry['due'] ?? '');
+        if ($due !== '' && !TenderAnalysisSchema::isIsoDate($due)) {
+            return $this->error('invalid_due', 'Rok zaduženja nije ispravan datum.', 422);
+        }
+
+        if (!$done && $note === '' && $assignee === null && $due === '') {
             unset($progress[$key]);
         } else {
             $progress[$key] = [
                 'done' => $done,
                 'note' => $note,
+                'assignee_id' => $assignee,
+                'due' => $due ?: null,
                 'by' => $this->user($request)->username,
                 'at' => now()->toIso8601String(),
             ];
@@ -486,13 +689,43 @@ class TenderAnalysisController extends Controller
         if ($value !== null && $value !== '' && (!is_numeric($value) || (float) $value < 0)) {
             return $this->error('invalid_value', 'Vrijednost ponude mora biti pozitivan broj.', 422);
         }
+        $wasWon = $analysis->pipeline_status === 'won';
         $analysis->forceFill([
             'pipeline_status' => $status,
             'offer_value' => ($value === null || $value === '') ? null : round((float) $value, 2),
             'pipeline_note' => mb_substr(trim((string) $request->input('pipeline_note', $analysis->pipeline_note ?? '')), 0, 2000) ?: null,
         ])->save();
 
-        return response()->json(['ok' => true, 'analysis' => $analysis->fresh('user')->loadCount('documents')->toSummary()]);
+        // Dobijen tender postaje referenca firme (jednom po tenderu); datume i potvrdu korisnik dopuni nakon izvršenja.
+        $reference = null;
+        if ($status === 'won' && !$wasWon && !CompanyReference::where('analysis_id', $analysis->id)->exists()) {
+            $reference = $this->referenceFromAnalysis($analysis);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'analysis' => $analysis->fresh('user')->loadCount('documents')->toSummary(),
+            'reference_created' => $reference?->id,
+        ]);
+    }
+
+    private function referenceFromAnalysis(TenderAnalysis $analysis): CompanyReference
+    {
+        $overview = TenderAnalysisSchema::normalize($analysis->result ?? [])['overview'];
+        $type = mb_strtolower($overview['procurement_type'].' '.$overview['subject']);
+        $contractType = str_contains($type, 'uslug') ? 'services' : (str_contains($type, 'rob') ? 'goods' : 'works');
+        $number = trim($overview['procurement_number']);
+
+        return CompanyReference::create([
+            'analysis_id' => $analysis->id,
+            'client' => mb_substr($overview['contracting_authority'] ?: 'Ugovorni organ', 0, 255),
+            'subject' => mb_substr($overview['title'] ?: $analysis->title, 0, 255),
+            'contract_type' => $contractType,
+            'value' => $analysis->offer_value,
+            'value_includes_vat' => false,
+            'location' => mb_substr($overview['delivery_location'], 0, 255) ?: null,
+            'description' => 'Ugovor dobijen na tenderu'.($number !== '' ? ' '.$number : '').'. Nakon izvršenja dopunite datume i priložite potvrdu o urednom izvršenju.',
+        ]);
     }
 
     public function questions(Request $request, int $id)
@@ -507,7 +740,7 @@ class TenderAnalysisController extends Controller
     public function document(Request $request, int $id, int $documentId)
     {
         $analysis = $this->findAnalysis($request, $id);
-        $document = $analysis->documents()->whereKey($documentId)->firstOrFail();
+        $document = TenderDocument::where('analysis_id', $analysis->id)->whereKey($documentId)->firstOrFail();
         abort_unless(Storage::disk('local')->exists($document->path), 404);
 
         return Storage::disk('local')->download($document->path, $document->original_name, [
