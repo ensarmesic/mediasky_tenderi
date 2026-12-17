@@ -114,7 +114,7 @@ class OfferFormsTest extends TestCase
         $this->assertSame(['net' => 1000.0, 'discount_percent' => 5.0, 'discount' => 50.0, 'after_discount' => 950.0, 'vat_rate' => 17.0, 'vat' => 161.5, 'gross' => 1111.5], $totals);
     }
 
-    public function test_all_forms_are_generated_with_company_and_tender_data(): void
+    public function test_offer_overview_shows_calculator_and_missing_profile(): void
     {
         $user = $this->user();
         $this->profile();
@@ -122,32 +122,18 @@ class OfferFormsTest extends TestCase
         $this->calculatorState($user, $analysis->id);
         $session = $this->withSession(['user_id' => $user->id]);
 
-        $index = $session->getJson("/api/analyses/{$analysis->id}/forms")->assertOk();
-        $index->assertJsonPath('missing_profile', [])->assertJsonPath('calculator.lots.0.net', 21491.65);
-
-        $offer = $this->docxText($session->get("/api/analyses/{$analysis->id}/forms/ponuda?discount=5")->assertOk()->baseResponse->getFile()->getContent());
-        $this->assertStringContainsString('Media Sky & Co d.o.o.', $offer);
-        $this->assertStringContainsString('01/2-04-89-2360/26', $offer);
-        $this->assertStringContainsString('LOT 1', $offer);
-        $this->assertStringContainsString('21.491,65', $offer);
-        $this->assertStringContainsString('90 (devedeset) dana', $offer);
-
-        $statement = $this->docxText($session->get("/api/analyses/{$analysis->id}/forms/izjava-45")->assertOk()->baseResponse->getFile()->getContent());
-        $this->assertStringContainsString('Amir Amirović', $statement);
-        $this->assertStringContainsString('člana 45.', $statement);
-
-        $contents = $this->docxText($session->get("/api/analyses/{$analysis->id}/forms/sadrzaj")->assertOk()->baseResponse->getFile()->getContent());
-        $this->assertStringContainsString('Obrazac za dostavljanje ponude', $contents);
-        $this->assertStringNotContainsString('Uvjerenje o porezima', $contents);
-
-        $price = $this->docxText($session->get("/api/analyses/{$analysis->id}/forms/cijena?discount=0&payment_days=45")->assertOk()->baseResponse->getFile()->getContent());
-        $this->assertStringContainsString('8.396,66', $price);
-        $this->assertStringContainsString('90,00', $price);
-        $this->assertStringContainsString('45 dana', $price);
-        $this->assertStringContainsString('Slovima:', $price);
-
-        $zip = $session->get("/api/analyses/{$analysis->id}/forms/all")->assertOk();
-        $this->assertStringStartsWith('PK', $zip->baseResponse->getFile()->getContent());
+        $session->getJson("/api/analyses/{$analysis->id}/forms")->assertOk()
+            ->assertJsonPath('missing_profile', [])
+            ->assertJsonPath('calculator.lots.0.net', 21491.65)
+            ->assertJsonMissingPath('forms');
+        $values = $session->getJson("/api/analyses/{$analysis->id}/fill-values?discount=0&payment_days=45")->assertOk()->json();
+        $this->assertSame('Media Sky & Co d.o.o.', $values['values']['firma.naziv']);
+        $this->assertSame('45', $values['values']['ponuda.rok_placanja']);
+        $this->assertSame('90', $values['values']['ponuda.rok_vazenja']);
+        $this->assertSame('devedeset', $values['values']['ponuda.rok_vazenja_slovima']);
+        $this->assertTrue($values['has_pricing']);
+        // Word obrasci za ponudu više ne postoje.
+        $session->get("/api/analyses/{$analysis->id}/forms/ponuda")->assertNotFound();
     }
 
     public function test_price_form_from_calculator_and_access_rules(): void
@@ -157,8 +143,7 @@ class OfferFormsTest extends TestCase
         $this->profile();
         $analysis = $this->analysis($user);
 
-        $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/forms/cijena")
-            ->assertStatus(422)->assertJsonPath('error', 'no_calculation');
+        $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/forms")->assertOk()->assertJsonPath('calculator', null);
         $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}/forms")->assertNotFound();
         $this->flushSession();
         $this->getJson("/api/analyses/{$analysis->id}/forms")->assertUnauthorized();

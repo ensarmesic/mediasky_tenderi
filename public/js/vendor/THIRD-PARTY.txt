@@ -1,0 +1,6 @@
+Biblioteke treće strane koje se učitavaju u pregledniku (neizmijenjene, iz zvaničnih npm paketa):
+
+- pdf-lib 1.17.1 (pdf-lib.min.js) - MIT License, Copyright (c) 2019 Andrew Dillon. Tekst licence: pdf-lib.LICENSE.md
+- pdf.js / pdfjs-dist 3.11.174 (pdf.min.js, pdf.worker.min.js) - Apache License 2.0, Mozilla Foundation. Tekst licence: pdfjs.LICENSE
+- @pdf-lib/fontkit 1.1.1 (fontkit.umd.min.js) - MIT License (prema package.json paketa), Copyright (c) Devon Govett i pdf-lib autori
+- Font Carlito Regular (/fonts/Carlito-Regular.ttf) - SIL Open Font License 1.1, Copyright 2013 The Carlito Project Authors. Tekst licence: /fonts/Carlito-OFL.txt

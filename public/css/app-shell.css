@@ -1683,3 +1683,32 @@ textarea:not(.calc-header-input) { text-align: justify; text-justify: inter-word
 /* Sav prikazani tekst u više redova obostrano poravnat; naslovi lijevo. Elementi s vlastitim poravnanjem (dugmad, brojevi, centrirani blokovi) zadržavaju svoje. */
 body { text-align: justify; text-justify: inter-word; }
 :where(h1, h2, h3, h4, h5, h6) { text-align: start; }
+
+/* Prilozi iz TD: naslov grupe (obrasci, ugovor, garancije) */
+.tk-annex-group { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 20px 6px; border-top: 1px solid var(--tk-border); background: var(--tk-surface-2); }
+.tk-annex-group span { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--tk-text-2); }
+.tk-annex-group small { font-size: 12px; color: var(--tk-muted); }
+
+/* Upisivanje u originalne PDF priloge */
+@font-face { font-family: "TkCarlito"; src: url("/fonts/Carlito-Regular.ttf") format("truetype"); font-display: swap; }
+body.tk-pdffill-open { overflow: hidden; }
+.tk-pdffill { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #3a3f47; text-align: start; }
+.tk-pdffill-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px; background: var(--tk-surface); border-bottom: 1px solid var(--tk-border); box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+.tk-pdffill-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tk-pdffill-title strong { font-size: 15px; color: var(--tk-text); }
+.tk-pdffill-title span { font-size: 12.5px; color: var(--tk-muted); }
+.tk-pdffill-actions { display: flex; gap: 8px; flex: 0 0 auto; }
+.tk-pdffill-body { flex: 1 1 auto; overflow: auto; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.tk-pdffill-loading { margin: auto; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 14px; }
+.tk-pdffill-page { position: relative; flex: 0 0 auto; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+.tk-pdffill-page canvas { display: block; }
+.tk-pdffill-layer { position: absolute; inset: 0; cursor: text; }
+.tk-fill-field { position: absolute; display: flex; align-items: center; white-space: nowrap; }
+body.tk-app .tk-fill-field input[type="text"] { width: auto; min-height: 0; height: auto; border: 1px dashed transparent; border-radius: 2px; background: transparent; color: #000; padding: 0 2px; margin: 0; line-height: 1.15; font-weight: 400; outline: none; box-shadow: none; min-width: 0; transition: none; }
+body.tk-app .tk-fill-field:hover input[type="text"], body.tk-app .tk-fill-field input[type="text"]:focus { border-color: #2b6cc4; background: rgba(43,108,196,.06); box-shadow: none; }
+body.tk-app .tk-fill-field.is-empty input[type="text"] { border-color: rgba(214,120,0,.75); background: rgba(255,196,0,.14); }
+body.tk-app .tk-fill-field input[type="text"]::placeholder { color: rgba(150,90,0,.75); font-style: italic; opacity: 1; }
+.tk-fill-grip, .tk-fill-del { visibility: hidden; flex: 0 0 auto; width: 14px; height: 18px; display: grid; place-items: center; font-size: 12px; line-height: 1; color: #2b6cc4; cursor: grab; user-select: none; touch-action: none; }
+.tk-fill-del { border: 0; background: #d04437; color: #fff; border-radius: 50%; width: 16px; height: 16px; font-size: 12px; cursor: pointer; padding: 0; margin-left: 2px; }
+.tk-fill-field:hover .tk-fill-grip, .tk-fill-field:hover .tk-fill-del, .tk-fill-field:focus-within .tk-fill-grip, .tk-fill-field:focus-within .tk-fill-del { visibility: visible; }
+@media (max-width: 720px) { .tk-pdffill-bar { flex-direction: column; align-items: stretch; } .tk-pdffill-title span { display: none; } .tk-pdffill-body { padding: 12px; } }

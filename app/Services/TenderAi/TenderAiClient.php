@@ -48,13 +48,6 @@ interface TenderAiClient
     public function checkOffer(OfferCheck $check, array $context): TenderAiResult;
 
     /**
-     * Obrasci ugovornog organa iz TD kao šabloni s poljima (FormTemplates). Jednom po tenderu.
-     *
-     * @throws TenderAiException
-     */
-    public function extractForms(TenderAnalysis $analysis): TenderAiResult;
-
-    /**
      * Zapisnik o otvaranju ponuda: ponuđači i cijene (OpeningRecordSchema). $company služi za prepoznavanje naše ponude.
      *
      * @throws TenderAiException

@@ -88,19 +88,6 @@ class FakeTenderAi implements TenderAiClient
         return new TenderAiResult(\App\Services\TenderAi\OfferCheckSchema::finalize($this->offerResponse), 'claude-sonnet-5-5', 3000, 800, 0.014);
     }
 
-    /** Odgovor kakav vraća Claude za izdvajanje obrazaca (prije FormTemplates::normalize). */
-    public array $formsResponse = ['forms' => [], 'notes' => ''];
-
-    public function extractForms(TenderAnalysis $analysis): TenderAiResult
-    {
-        $this->calls[] = ['extractForms', $analysis->id];
-        if ($this->failWith) {
-            throw $this->failWith;
-        }
-
-        return new TenderAiResult(\App\Services\Offers\FormTemplates::normalize($this->formsResponse), 'claude-sonnet-5-5', 5000, 3000, 0.04);
-    }
-
     /** Odgovor kakav vraća Claude za zapisnik o otvaranju (prije OpeningRecordSchema::finalize). */
     public array $openingResponse = ['opening_date_iso' => '', 'bidders' => [], 'notes' => ''];
 
@@ -133,7 +120,6 @@ class TenderAnalysisApiTest extends TestCase
         $this->ai = new FakeTenderAi();
         $this->app->instance(TenderAiClient::class, $this->ai);
         // Ovi testovi provjeravaju tačan redoslijed AI poziva; automatsko izdvajanje obrazaca ima svoj test.
-        config(['services.anthropic.auto_forms' => false]);
     }
 
     private function user(bool $admin = false, string $name = 'tester'): User

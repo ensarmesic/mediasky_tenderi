@@ -346,29 +346,4 @@ class ClaudeTenderAiClientTest extends TestCase
         $this->assertGreaterThan(0, $result->costUsd);
     }
 
-    public function test_form_extraction_reuses_the_cached_analysis_prefix(): void
-    {
-        $analysis = $this->analysisWithDocuments();
-        $analysis->documents()->update(['anthropic_file_id' => 'file_existing', 'anthropic_expires_at' => now()->addDays(30)]);
-        $config = ['key' => 'test-key', 'analysis_model' => 'claude-sonnet-5-5', 'forms_model' => 'claude-sonnet-5-5', 'analysis_effort' => 'medium', 'forms_effort' => 'medium'];
-        $stack = HandlerStack::create(new MockHandler([$this->sse(['{"overview":{}}']), $this->sse(['{"forms":[],"notes":""}'])]));
-        $stack->push(Middleware::history($this->history));
-        $guzzle = new GuzzleClient(['handler' => $stack]);
-        $sdk = new Client(apiKey: 'test-key', requestOptions: ['transporter' => $guzzle, 'streamingTransporter' => $guzzle, 'maxRetries' => 0]);
-        $client = new ClaudeTenderAiClient($config, $sdk);
-
-        $client->analyze($analysis);
-        $client->extractForms($analysis);
-
-        [$a, $f] = array_map(fn ($h) => json_decode((string) $h['request']->getBody(), true), $this->history);
-        // Dokumenti nose keš oznaku na zadnjem bloku, a sve prije teksta upute je identično u oba zahtjeva.
-        $docs = fn (array $body) => array_values(array_filter($body['messages'][0]['content'], fn ($b) => $b['type'] === 'document'));
-        $analysisDocs = $docs($a);
-        $this->assertSame(['type' => 'ephemeral'], $analysisDocs[array_key_last($analysisDocs)]['cache_control']);
-        $this->assertSame($docs($a), $docs($f));
-        foreach (['model', 'system', 'thinking'] as $key) {
-            $this->assertSame($a[$key], $f[$key], "Polje {$key} mora biti isto da bi se keš iskoristio");
-        }
-        $this->assertSame($a['output_config']['effort'], $f['output_config']['effort']);
-    }
 }

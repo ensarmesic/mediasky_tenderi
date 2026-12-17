@@ -186,7 +186,7 @@
     dialog.innerHTML = `<form method="dialog" class="tk-stack" style="gap:0">
       <div class="tk-card-head"><div class="tk-card-title">Izmjena tenderske dokumentacije</div></div>
       <div class="tk-dialog-body tk-form">
-        <p class="tk-small" style="margin:0">Ubacite izmjenu, ispravku ili pojašnjenje TD koje je objavio ugovorni organ. Claude ponovo analizira dokumentaciju zajedno s izmjenom (izmjene imaju prednost), a vi dobijate spisak promjena: rokovi, uslovi, dokumenti, garancije i predmjer. Označene stavke checkliste ostaju označene, a obrasci se osvježavaju.</p>
+        <p class="tk-small" style="margin:0">Ubacite izmjenu, ispravku ili pojašnjenje TD koje je objavio ugovorni organ. Claude ponovo analizira dokumentaciju zajedno s izmjenom (izmjene imaju prednost), a vi dobijate spisak promjena: rokovi, uslovi, dokumenti, garancije i predmjer. Označene stavke checkliste ostaju označene, a prilozi se uzimaju iz nove dokumentacije.</p>
         <label class="tk-dropzone" style="padding:22px"><input type="file" name="files" multiple accept=".pdf,.docx,.xlsx,.txt,.csv,application/pdf" required /><strong>Odaberite dokument(e) izmjene</strong><span class="tk-muted tk-small">PDF, Word, Excel · do 50 MB po dokumentu</span></label>
         <div class="tk-file-list" data-files></div>
         <p class="tk-small tk-muted" style="margin:0">Traje kao nova analiza (2 do 8 minuta) i košta otprilike isto. Ako obrada ne uspije, dosadašnja analiza ostaje važeća.</p>
@@ -242,7 +242,7 @@
     };
     const latest = revisions[0];
     return `<section class="tk-card tk-revisions" style="margin-bottom:20px">
-      <div class="tk-card-head"><div><div class="tk-card-title">Izmjene tenderske dokumentacije</div><div class="tk-card-sub">${(latest.changes || []).length} ${plural((latest.changes || []).length, "promjena", "promjene", "promjena")} u posljednjoj izmjeni · analiza, checklista i obrasci su ažurirani</div></div></div>
+      <div class="tk-card-head"><div><div class="tk-card-title">Izmjene tenderske dokumentacije</div><div class="tk-card-sub">${(latest.changes || []).length} ${plural((latest.changes || []).length, "promjena", "promjene", "promjena")} u posljednjoj izmjeni · analiza i checklista su ažurirani</div></div></div>
       <div class="tk-card-body">${block(latest, false)}
         ${revisions.length > 1 ? `<details class="tk-disclosure" style="margin:12px -20px -18px"><summary>Ranije izmjene (${revisions.length - 1})</summary><div class="tk-card-body tk-stack" style="gap:16px">${revisions.slice(1).map((r) => block(r, true)).join("")}</div></details>` : ""}
       </div>
@@ -898,14 +898,14 @@
   /* Obrasci za ponudu */
 
   async function loadOffer() {
-    try {
-      state.offer = await api(`/api/analyses/${ANALYSIS_ID}/forms`);
-    } catch (error) {
-      state.offer = { error: error.message };
-    }
+    const [offer, annexes] = await Promise.allSettled([
+      api(`/api/analyses/${ANALYSIS_ID}/forms`),
+      api(`/api/analyses/${ANALYSIS_ID}/annexes`),
+    ]);
+    state.offer = offer.status === "fulfilled" ? offer.value : { error: offer.reason?.message || "Greška pri učitavanju." };
+    state.annexes = annexes.status === "fulfilled" ? annexes.value.documents || [] : [];
     state.offerLoaded = true;
     renderOffer();
-    pollForms();
   }
 
   function offerQuery() {
@@ -915,41 +915,147 @@
     return `?discount=${encodeURIComponent(discount.replace(",", "."))}&payment_days=${encodeURIComponent(days)}`;
   }
 
-  /** Osvježava pregled obrazaca dok Claude izdvaja obrasce iz TD. */
-  function pollForms() {
-    clearTimeout(state.formsTimer);
-    const status = state.offer?.templates?.status;
-    if (status !== "queued" && status !== "processing") return;
-    state.formsTimer = setTimeout(async () => {
-      try {
-        state.offer = await api(`/api/analyses/${ANALYSIS_ID}/forms`);
-        renderOffer();
-        if (state.offer.templates?.status === "completed") showToast(`Izdvojeno obrazaca iz TD: ${state.offer.templates.count}.`, "success");
-      } catch {
-        /* pokušaj ponovo */
-      }
-      pollForms();
-    }, 4000);
+  /* Prilozi iz TD: originalne stranice iz PDF-a ugovornog organa, izdvojene u pregledniku (bez AI-a). */
+
+  const ANNEX_KINDS = [
+    ["form", "Obrasci uz ponudu", "Popunjavaju se, potpisuju i prilažu uz ponudu"],
+    ["contract", "Nacrt ugovora", "Prilaže se ako TD tako traži (parafiran ili potpisan)"],
+    ["bank", "Garancije", "Obrazac koji popunjava i izdaje banka"],
+    ["info", "Informativno", ""],
+  ];
+
+  function annexParts() {
+    return (state.annexes || []).flatMap((doc) => (doc.annexes || []).map((a) => ({ ...a, doc })));
   }
 
-  function templatesCard(t) {
-    const busy = t.status === "queued" || t.status === "processing";
-    let body;
-    if (busy) {
-      body = '<div class="tk-row" style="gap:10px"><span class="tk-spinner"></span><span class="tk-small">Claude čita obrasce iz tenderske dokumentacije… obično 1 do 3 minute.</span></div>';
-    } else if (t.status === "completed") {
-      body = `<div class="tk-small">${t.count ? `Izdvojeno <b>${t.count}</b> ${plural(t.count, "obrazac", "obrasca", "obrazaca")} iz TD${t.extracted_at ? `, ${escapeHtml(timeAgo(t.extracted_at))}` : ""}. Preuzeti obrasci prate tekst i kolone ugovornog organa i popunjavaju se automatski.` : "U tenderskoj dokumentaciji nisu pronađeni posebni obrasci: koriste se modeli Agencije."}</div>
-        ${t.notes ? `<div class="tk-small tk-muted">${escapeHtml(t.notes)}</div>` : ""}
-        <button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-extract-forms style="align-self:flex-start">${ICONS.refresh}<span>Izdvoji ponovo</span></button>`;
-    } else {
-      body = `${t.status === "failed" ? `<div class="tk-alert tk-alert-danger" style="padding:10px 12px">${ICONS.alert}<div class="tk-small">${escapeHtml(t.error || "Izdvajanje nije uspjelo.")}</div></div>` : ""}
-        <p class="tk-small" style="margin:0">Claude pročita obrasce iz ove tenderske dokumentacije (tačan tekst, polja i kolone obrasca za cijenu), a aplikacija ih popunjava podacima firme, tendera i kalkulatora. Ako TD nema svoj obrazac, ostaje model Agencije.</p>
-        <p class="tk-small tk-muted" style="margin:0">Kod novih analiza ovo se radi automatski, odmah uz analizu. Ova analiza je urađena prije toga, pa obrasce možete izdvojiti ovdje.</p>
-        <button type="button" class="tk-btn tk-btn-primary" data-extract-forms>${ICONS.sparkle}<span>Izdvoji obrasce iz TD</span></button>
-        <p class="tk-small tk-muted" style="margin:0">Jednom po tenderu, okvirno $0,20–0,40. Preuzimanje obrazaca poslije je besplatno.</p>`;
+  function annexesCard() {
+    const docs = state.annexes || [];
+    if (!docs.length) return "";
+    const parts = annexParts();
+    const many = docs.filter((d) => (d.annexes || []).length).length > 1;
+    const head = `<div class="tk-card-head"><div><div class="tk-card-title">Prilozi iz tenderske dokumentacije</div><div class="tk-card-sub">Originalne stranice iz PDF-a ugovornog organa, razvrstane po prilozima: samo odštampajte i popunite</div></div>
+      ${parts.some((a) => a.kind === "form") ? `<div class="tk-row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button type="button" class="tk-btn tk-btn-sm" data-annex-all="form">${ICONS.download}<span>Svi obrasci (1 PDF)</span></button>
+        <button type="button" class="tk-btn tk-btn-primary tk-btn-sm" data-annex-fill-all="form">${ICONS.note}<span>Popuni sve obrasce</span></button></div>` : ""}</div>`;
+    if (!parts.length) {
+      const pdf = docs.some((d) => d.pdf);
+      return `<section class="tk-card">${head}<div class="tk-card-body tk-small tk-muted">${pdf ? "U PDF-u tenderske dokumentacije nisu pronađene stranice s naslovom \"PRILOG\". Obrasce uzmite direktno iz TD." : "Prilozi se izdvajaju i popunjavaju samo iz PDF-a; ova tenderska dokumentacija nije u PDF-u."}</div></section>`;
     }
-    return `<section class="tk-card tk-card-body tk-stack" style="gap:12px"><div class="tk-card-title">Obrasci iz tenderske dokumentacije</div>${body}</section>`;
+    const rows = ANNEX_KINDS.map(([kind, label, hint]) => {
+      const list = parts.map((a, index) => ({ a, index })).filter(({ a }) => a.kind === kind);
+      if (!list.length) return "";
+      return `<div class="tk-annex-group"><span>${escapeHtml(label)}</span>${hint ? `<small>${escapeHtml(hint)}</small>` : ""}</div>` + list.map(({ a, index }) => {
+        const pages = a.from === a.to ? `str. ${a.from}` : `str. ${a.from}–${a.to}`;
+        const source = many || a.doc.role === "amendment" ? ` · ${escapeHtml(a.doc.name)}` : "";
+        const amended = a.doc.role === "amendment" ? ' <span class="tk-badge tk-badge-warning no-dot">Iz izmjene</span>' : "";
+        return `<div class="tk-doc-row"><span class="tk-file-icon is-pdf">pdf</span>
+          <div class="tk-list-main"><div class="tk-list-title">Prilog ${escapeHtml(a.number)} – ${escapeHtml(a.title)}${amended}</div><div class="tk-list-sub">${pages}${source}</div></div>
+          ${kind !== "bank" ? `<button type="button" class="tk-btn tk-btn-sm tk-btn-ghost" data-annex-fill="${index}" title="Upiši podatke firme, tendera i cijene u originalne stranice">${ICONS.note}<span>Popuni</span></button>` : ""}
+          <button type="button" class="tk-btn tk-btn-sm" data-annex="${index}">${ICONS.download}<span>Preuzmi PDF</span></button></div>`;
+      }).join("");
+    }).join("");
+    const missing = docs.flatMap((d) => d.missing || []).filter((m) => !parts.some((a) => a.number === m.number));
+    const note = missing.length ? `<div class="tk-card-body tk-small tk-muted" style="border-top:1px solid var(--tk-border)">Nisu u PDF-u: ${missing.map((m) => `Prilog ${escapeHtml(m.number)} – ${escapeHtml(m.title)}`).join("; ")}${missing.some((m) => m.kind === "info") ? " (obavještenje je objavljeno na Portalu javnih nabavki)" : ""}.</div>` : "";
+    return `<section class="tk-card">${head}${rows}${note}</section>`;
   }
+
+  let pdfLibLoading = null;
+  function loadPdfLib() {
+    if (window.PDFLib) return Promise.resolve(window.PDFLib);
+    pdfLibLoading ||= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/js/vendor/pdf-lib.min.js?v=1.17.1";
+      script.onload = () => resolve(window.PDFLib);
+      script.onerror = () => { pdfLibLoading = null; reject(new Error("Alat za PDF se nije učitao. Provjerite internet vezu i pokušajte ponovo.")); };
+      document.head.appendChild(script);
+    });
+    return pdfLibLoading;
+  }
+
+  const sourcePdfs = new Map();
+  function sourcePdf(doc, PDFDocument) {
+    if (!sourcePdfs.has(doc.id)) {
+      sourcePdfs.set(doc.id, fetch(doc.url, { credentials: "same-origin" })
+        .then((response) => {
+          if (!response.ok) throw new Error("Tenderska dokumentacija se ne može preuzeti.");
+          return response.arrayBuffer();
+        })
+        .then((bytes) => PDFDocument.load(bytes, { ignoreEncryption: true }))
+        .catch((error) => { sourcePdfs.delete(doc.id); throw error; }));
+    }
+    return sourcePdfs.get(doc.id);
+  }
+
+  function annexFileName(text) {
+    const slug = text.replace(/đ/g, "dj").replace(/Đ/g, "Dj").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+    return `${slug || "prilog"}.pdf`;
+  }
+
+  /** Izdvaja stranice priloga iz originalnog PDF-a (redom kako su dati) i preuzima ih kao jedan PDF. */
+  async function downloadAnnexes(parts, name) {
+    const { PDFDocument } = await loadPdfLib();
+    const out = await PDFDocument.create();
+    for (const part of parts) {
+      const source = await sourcePdf(part.doc, PDFDocument);
+      const indices = [];
+      for (let page = part.from; page <= Math.min(part.to, source.getPageCount()); page += 1) indices.push(page - 1);
+      (await out.copyPages(source, indices)).forEach((page) => out.addPage(page));
+    }
+    const url = URL.createObjectURL(new Blob([await out.save()], { type: "application/pdf" }));
+    const link = Object.assign(document.createElement("a"), { href: url, download: annexFileName(name) });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  els.content.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-annex], [data-annex-all]");
+    if (!button || button.disabled) return;
+    const parts = annexParts();
+    let selected;
+    let name;
+    if (button.dataset.annexAll) {
+      selected = parts.filter((a) => a.kind === button.dataset.annexAll);
+      name = `Prilozi ${selected.map((a) => a.number).join(", ")} - ${result()?.overview?.title || "obrasci"}`;
+    } else {
+      const annex = parts[Number(button.dataset.annex)];
+      if (!annex) return;
+      selected = [annex];
+      name = `Prilog ${annex.number} - ${annex.title}`;
+    }
+    const label = button.querySelector("span");
+    const original = label?.textContent;
+    button.disabled = true;
+    if (label) label.textContent = "Pripremam…";
+    try {
+      await downloadAnnexes(selected, name);
+    } catch (error) {
+      showToast(error.message || "PDF nije napravljen.", "error");
+    } finally {
+      button.disabled = false;
+      if (label) label.textContent = original;
+    }
+  });
+
+  els.content.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-annex-fill], [data-annex-fill-all]");
+    if (!button || !window.TkPdfFill) return;
+    const parts = annexParts();
+    const selected = button.dataset.annexFillAll
+      ? parts.filter((a) => a.kind === button.dataset.annexFillAll)
+      : [parts[Number(button.dataset.annexFill)]].filter(Boolean);
+    if (!selected.length) return;
+    const one = selected.length === 1 ? selected[0] : null;
+    const title = one ? `Prilog ${one.number} – ${one.title}` : `Obrasci uz ponudu (prilozi ${selected.map((a) => a.number).join(", ")})`;
+    window.TkPdfFill.open({
+      title,
+      fileName: annexFileName(`${one ? `Prilog ${one.number} - ${one.title}` : `Prilozi ${selected.map((a) => a.number).join(", ")}`} - popunjen`),
+      parts: selected.map((a) => ({ doc: a.doc, from: a.from, to: a.to })),
+      valuesUrl: `/api/analyses/${ANALYSIS_ID}/fill-values${offerQuery()}`,
+    });
+  });
 
   function renderOffer() {
     const panel = document.getElementById("panel-obrasci");
@@ -966,26 +1072,12 @@
     }
     const calc = o.calculator;
     const missing = o.missing_profile || [];
-    const formRow = (key, label, sub, badge, disabled, modelLink) => `<div class="tk-doc-row"><span class="tk-file-icon is-docx">doc</span>
-        <div class="tk-list-main"><div class="tk-list-title">${escapeHtml(label)} ${badge}</div>${sub ? `<div class="tk-list-sub">${sub}</div>` : ""}</div>
-        ${modelLink ? `<a class="tk-small tk-muted tk-nowrap" data-form-link="${key}" data-variant="model" href="/api/analyses/${ANALYSIS_ID}/forms/${key}" title="Standardni model Agencije za javne nabavke">model</a>` : ""}
-        <a class="tk-btn tk-btn-sm${disabled ? " is-disabled" : ""}" data-form-link="${key}" href="/api/analyses/${ANALYSIS_ID}/forms/${key}"${disabled ? ' aria-disabled="true" tabindex="-1"' : ""}>${ICONS.download}<span>Preuzmi .docx</span></a></div>`;
-    const forms = o.forms.map((f) => {
-      const disabled = f.key === "cijena" && !calc;
-      const sub = disabled ? "Potrebna je kalkulacija s cijenama" : f.td ? `Prema obrascu iz TD: ${escapeHtml(f.td.name)}${f.td.source ? ` · ${escapeHtml(f.td.source)}` : ""}` : "";
-      return formRow(f.key, f.label, sub, f.td ? '<span class="tk-badge tk-badge-brand no-dot">Iz TD</span>' : "", disabled, Boolean(f.td));
-    }).join("") + (o.td_forms || []).map((f) => {
-      const disabled = f.needs_pricing && !calc;
-      return formRow(f.key, f.label, disabled ? "Potrebna je kalkulacija s cijenama" : escapeHtml(f.source || "Dodatni obrazac koji traži ova tenderska dokumentacija"), '<span class="tk-badge tk-badge-info no-dot">Dodatni iz TD</span>', disabled, false);
-    }).join("");
+    /* Word obrasci su uklonjeni: prilozi se popunjavaju direktno na originalnim PDF stranicama TD. */
     panel.innerHTML = `<div class="tk-split">
-      <section class="tk-card">
-        <div class="tk-card-head"><div><div class="tk-card-title">Popunjeni obrasci (Word)</div><div class="tk-card-sub">Podaci firme i tendera su već upisani: provjerite, potpišite i ovjerite</div></div>
-          <a class="tk-btn tk-btn-primary tk-btn-sm" data-form-link="all" href="/api/analyses/${ANALYSIS_ID}/forms/all">${ICONS.download}<span>Svi obrasci (ZIP)</span></a></div>
-        ${forms}
-      </section>
+      <div class="tk-stack" style="gap:20px">
+      ${annexesCard() || '<section class="tk-card tk-card-body tk-small tk-muted">Tenderska dokumentacija nema dokumenata iz kojih se mogu izdvojiti prilozi.</section>'}
+      </div>
       <aside class="tk-stack" style="gap:20px">
-        ${templatesCard(o.templates || {})}
         ${missing.length ? `<div class="tk-alert tk-alert-warning">${ICONS.alert}<div><strong>Podaci firme nisu potpuni</strong>Nedostaje: ${missing.map((k) => escapeHtml(o.profile_labels?.[k] || k)).join(", ")}. <a href="/firma">Dopunite podatke firme</a>.</div></div>` : ""}
         <section class="tk-card tk-card-body tk-stack" style="gap:12px">
           <div class="tk-card-title">Cijene iz kalkulatora</div>
@@ -995,43 +1087,18 @@
               <div class="tk-field"><label class="tk-label" for="offerDiscount">Popust (%)</label><input id="offerDiscount" type="number" min="0" max="100" step="0.01" value="0" /></div>
               <div class="tk-field"><label class="tk-label" for="offerPaymentDays">Rok plaćanja (dana)</label><input id="offerPaymentDays" type="number" min="0" max="365" value="${o.default_payment_days || ""}" /></div>
             </div>
-            <p class="tk-small tk-muted">Popust se upisuje u obrazac za ponudu i obrazac za cijenu. Iznosi se računaju kao u kalkulatoru, uključujući popuste po kategorijama.</p>`
-            : `<p class="tk-small tk-muted">Kalkulacija za ovaj tender još ne postoji. Prebacite stavke u kalkulator i unesite cijene: obrazac za ponudu i obrazac za cijenu tada dobijaju iznose po lotovima i iznos slovima.</p>
+            <p class="tk-small tk-muted">Popust i rok plaćanja se upisuju u priloge kad kliknete "Popuni". Iznosi se računaju kao u kalkulatoru, uključujući popuste po kategorijama.</p>`
+            : `<p class="tk-small tk-muted">Kalkulacija za ovaj tender još ne postoji. Prebacite stavke u kalkulator i unesite cijene: kod popunjavanja priloga se tada upisuju iznosi, iznos slovima i rekapitulacija.</p>
             ${(result()?.items || []).length ? `<a class="tk-btn tk-btn-primary" href="${calculatorUrl()}">${ICONS.calculator}<span>Prebaci u kalkulator</span></a>` : ""}`}
         </section>
         <section class="tk-card tk-card-body tk-stack" style="gap:8px">
           <div class="tk-card-title">Prije predaje</div>
-          <p class="tk-small">Obrasci označeni "Iz TD" prate tekst ugovornog organa; ostali prate modele iz Uputstva Agencije za javne nabavke. Prije potpisivanja uporedite obrasce s TD, posebno nakon izmjena TD.</p>
+          <p class="tk-small">Prilozi su originalne stranice iz TD ugovornog organa. Prije potpisivanja provjerite upisane podatke, posebno nakon izmjena TD.</p>
           <p class="tk-small">Izjave iz čl. 45 i čl. 52 ovjeravaju se kod notara ili nadležnog organa uprave i ne smiju biti starije od datuma objave obavještenja o nabavci.</p>
         </section>
       </aside>
     </div>`;
   }
-
-  els.content.addEventListener("click", (event) => {
-    const link = event.target.closest("[data-form-link]");
-    if (!link) return;
-    if (link.getAttribute("aria-disabled") === "true") {
-      event.preventDefault();
-      return;
-    }
-    link.href = `${link.href.split("?")[0]}${offerQuery()}${link.dataset.variant === "model" ? "&variant=model" : ""}`;
-  });
-
-  els.content.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-extract-forms]");
-    if (!button) return;
-    button.disabled = true;
-    try {
-      await api(`/api/analyses/${ANALYSIS_ID}/forms/extract`, { method: "POST" });
-      state.offer = await api(`/api/analyses/${ANALYSIS_ID}/forms`);
-      renderOffer();
-      pollForms();
-    } catch (error) {
-      button.disabled = false;
-      showToast(error.message, "error");
-    }
-  });
 
   /* Procjena učešća (Claude) */
 

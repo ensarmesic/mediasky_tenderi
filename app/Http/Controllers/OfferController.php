@@ -2,20 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\ExtractFormsJob;
 use App\Models\CompanyProfile;
 use App\Models\TenderAnalysis;
 use App\Models\User;
-use App\Services\Offers\FormTemplates;
 use App\Services\Offers\OfferDocuments;
 use App\Services\Offers\OfferPricing;
+use App\Services\Offers\OfferValues;
 use App\Services\TenderAi\TenderAnalysisSchema;
+use App\Services\Offers\TdAnnexes;
+use App\Models\TenderDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use ZipArchive;
 
-/** Popunjeni Word obrasci za ponudu i obrazac za cijenu iz kalkulatora. */
+/** Obrasci za ponudu: prilozi iz PDF-a TD, vrijednosti za upis u njih i obrazac za cijenu iz kalkulatora. */
 class OfferController extends Controller
 {
     public function __construct(private readonly OfferDocuments $documents)
@@ -37,7 +37,7 @@ class OfferController extends Controller
         return $analysis;
     }
 
-    /** Pregled: koji obrasci postoje, da li je kalkulacija povezana i šta nedostaje u profilu firme. */
+    /** Pregled za karticu Obrasci: povezana kalkulacija i šta nedostaje u profilu firme. */
     public function index(Request $request, int $id)
     {
         $analysis = $this->findAnalysis($request, $id);
@@ -45,33 +45,7 @@ class OfferController extends Controller
         $state = $this->calculatorTender($request, $analysis);
         $pricing = $state ? OfferPricing::fromTenderState($state) : null;
 
-        $templates = $this->templates($analysis);
-        $byKey = [];
-        foreach ($templates as $index => $template) {
-            if ($template['key'] !== 'other') {
-                $byKey[$template['key']] ??= $index;
-            }
-        }
-
         return response()->json([
-            'forms' => collect(OfferDocuments::FORMS)->map(fn ($f, $key) => [
-                'key' => $key,
-                'label' => $f[0],
-                'td' => isset($byKey[$key]) ? ['index' => $byKey[$key], 'name' => $templates[$byKey[$key]]['name'], 'source' => $templates[$byKey[$key]]['source']] : null,
-            ])->values(),
-            'td_forms' => collect($templates)->filter(fn ($t) => $t['key'] === 'other')->map(fn ($t, $index) => [
-                'key' => 'td-'.$index,
-                'label' => $t['name'],
-                'source' => $t['source'],
-                'needs_pricing' => in_array('price_table', array_column($t['blocks'], 'type'), true),
-            ])->values(),
-            'templates' => [
-                'status' => $analysis->forms_status,
-                'error' => $analysis->forms_error,
-                'extracted_at' => $analysis->forms_extracted_at?->toIso8601String(),
-                'count' => count($templates),
-                'notes' => $analysis->form_templates['notes'] ?? '',
-            ],
             'missing_profile' => $profile->missingForForms(),
             'profile_labels' => array_intersect_key(CompanyProfile::FIELDS, array_flip($profile->missingForForms())),
             'calculator' => $pricing ? [
@@ -82,69 +56,6 @@ class OfferController extends Controller
             ] : null,
             'default_payment_days' => (int) ($profile->values()['default_payment_days'] ?: 0),
         ]);
-    }
-
-    public function download(Request $request, int $id, string $form)
-    {
-        $analysis = $this->findAnalysis($request, $id);
-        $template = $this->templateFor($analysis, $form, $request->query('variant') === 'model');
-        abort_unless($template !== null || isset(OfferDocuments::FORMS[$form]), 404);
-        [$company, $tender, $pricing] = $this->context($request, $analysis);
-        $needsPricing = $template ? in_array('price_table', array_column($template['blocks'], 'type'), true) : $form === 'cijena';
-        if ($needsPricing && !$pricing) {
-            return response()->json([
-                'error' => 'no_calculation',
-                'message' => 'Za obrazac za cijenu prvo prebacite stavke u kalkulator i unesite cijene.',
-            ], 422);
-        }
-
-        $path = $template ? $this->renderTemplate($template, $company, $tender, $pricing) : $this->render($form, $company, $tender, $pricing);
-        $slug = $template && !isset(OfferDocuments::FORMS[$form]) ? Str::slug(Str::limit($template['name'], 60, '')) : OfferDocuments::FORMS[$form][1];
-        $filename = $slug.'-'.Str::slug(Str::limit($tender['title'] ?: 'tender', 50, '')).'.docx';
-
-        return response()->download($path, $filename, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ])->deleteFileAfterSend();
-    }
-
-    /** Svi obrasci u jednom ZIP-u. */
-    public function downloadAll(Request $request, int $id)
-    {
-        $analysis = $this->findAnalysis($request, $id);
-        [$company, $tender, $pricing] = $this->context($request, $analysis);
-
-        $zipPath = tempnam(sys_get_temp_dir(), 'tk_zip_');
-        $zip = new ZipArchive();
-        $zip->open($zipPath, ZipArchive::OVERWRITE);
-        $temp = [];
-        $number = 0;
-        foreach (OfferDocuments::FORMS as $form => [$label, $slug]) {
-            $template = $this->templateFor($analysis, $form);
-            $needsPricing = $template ? in_array('price_table', array_column($template['blocks'], 'type'), true) : $form === 'cijena';
-            if ($needsPricing && !$pricing) {
-                continue;
-            }
-            $path = $template ? $this->renderTemplate($template, $company, $tender, $pricing) : $this->render($form, $company, $tender, $pricing);
-            $temp[] = $path;
-            $zip->addFile($path, sprintf('%02d-%s.docx', ++$number, $slug));
-        }
-        // Dodatni obrasci koje traži ova TD (izjave, potvrde i slično).
-        foreach ($this->templates($analysis) as $template) {
-            if ($template['key'] !== 'other' || (in_array('price_table', array_column($template['blocks'], 'type'), true) && !$pricing)) {
-                continue;
-            }
-            $path = $this->renderTemplate($template, $company, $tender, $pricing);
-            $temp[] = $path;
-            $zip->addFile($path, sprintf('%02d-%s.docx', ++$number, Str::slug(Str::limit($template['name'], 60, '')) ?: 'obrazac'));
-        }
-        $zip->close();
-        foreach ($temp as $path) {
-            @unlink($path);
-        }
-
-        $filename = 'obrasci-'.Str::slug(Str::limit($tender['title'] ?: 'tender', 50, '')).'.zip';
-
-        return response()->download($zipPath, $filename, ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
     }
 
     /** Obrazac za cijenu direktno iz kalkulatora (stanje tendera šalje frontend). */
@@ -170,7 +81,8 @@ class OfferController extends Controller
             }
         }
 
-        $path = $this->render('cijena', $company, $tender, $pricing);
+        $path = tempnam(sys_get_temp_dir(), 'tk_docx_');
+        $this->documents->save($this->documents->priceDocument($company, $tender, $pricing), $path);
         $filename = 'obrazac-za-cijenu-'.Str::slug(Str::limit($tender['title'] ?: 'tender', 50, '')).'.docx';
 
         return response()->download($path, $filename, [
@@ -201,60 +113,63 @@ class OfferController extends Controller
         return response()->json(['suggestions' => (object) $suggestions]);
     }
 
-    /** Claude izdvaja obrasce iz tenderske dokumentacije (jednom po tenderu). */
-    public function extract(Request $request, int $id)
+    /**
+     * Prilozi iz same TD (PDF), razvrstani po vrsti, sa stranicama koje preglednik izdvaja iz originala.
+     * Bez AI-a i bez troška; izmjene TD dolaze poslije osnovne dokumentacije.
+     */
+    public function annexes(Request $request, int $id, TdAnnexes $annexes)
     {
         $analysis = $this->findAnalysis($request, $id);
-        if (in_array($analysis->forms_status, ['queued', 'processing'], true)) {
-            return response()->json(['error' => 'forms_busy', 'message' => 'Obrasci se već izdvajaju.'], 409);
-        }
-        $analysis->forceFill(['forms_status' => 'queued', 'forms_error' => null])->save();
-        ExtractFormsJob::dispatch($analysis->id, $this->user($request)->id);
+        $documents = TenderDocument::where('analysis_id', $analysis->id)
+            ->whereIn('role', [TenderDocument::ROLE_TD, TenderDocument::ROLE_AMENDMENT])
+            ->orderByRaw("case when role = 'td' then 0 else 1 end")->orderBy('id')->get();
 
-        return response()->json(['status' => $analysis->fresh()->forms_status]);
+        return response()->json(['documents' => $documents->map(function (TenderDocument $document) use ($annexes, $analysis) {
+            $found = $annexes->forDocument($document);
+
+            return [
+                'id' => $document->id,
+                'name' => $document->original_name,
+                'role' => $document->role,
+                'url' => "/api/analyses/{$analysis->id}/documents/{$document->id}",
+                'pdf' => $found !== null,
+                'pages' => $found['pages'] ?? null,
+                'annexes' => $found['annexes'] ?? [],
+                'missing' => $found['missing'] ?? [],
+            ];
+        })->values()]);
     }
 
-    /** @return array<int, array> šabloni obrazaca iz TD (prazno ako nisu izdvojeni) */
-    private function templates(TenderAnalysis $analysis): array
+    /**
+     * Vrijednosti za upis u originalne PDF priloge: podaci firme, tendera i iznosi iz kalkulatora,
+     * plus zbir svake kategorije za rekapitulaciju u obrascu za cijenu.
+     */
+    public function fillValues(Request $request, int $id)
     {
-        $forms = $analysis->form_templates['forms'] ?? [];
-
-        return is_array($forms) ? $forms : [];
-    }
-
-    /** Šablon iz TD za standardni obrazac ili "td-N" za dodatni; null = koristi se model. */
-    private function templateFor(TenderAnalysis $analysis, string $form, bool $preferModel = false): ?array
-    {
-        $templates = $this->templates($analysis);
-        if (preg_match('/^td-(\d+)$/', $form, $m)) {
-            return $templates[(int) $m[1]] ?? null;
-        }
-        if ($preferModel) {
-            return null;
-        }
-        foreach ($templates as $template) {
-            if ($template['key'] === $form) {
-                return $template;
+        $analysis = $this->findAnalysis($request, $id);
+        [$company, $tender, $pricing] = $this->context($request, $analysis);
+        $totals = null;
+        $categories = [];
+        if ($pricing && $pricing['lots']) {
+            $totals = OfferPricing::totals(
+                array_sum(array_column($pricing['lots'], 'net')),
+                (float) ($pricing['discount_percent'] ?? 0),
+                (float) ($pricing['vat_rate'] ?? 17),
+                (bool) ($company['in_vat_system'] ?? true),
+            );
+            foreach ($pricing['lots'] as $lot) {
+                foreach ($lot['sections'] as $section) {
+                    $categories[] = ['title' => $section['title'], 'net' => OfferPricing::money($section['net'])];
+                }
             }
         }
 
-        return null;
-    }
-
-    private function renderTemplate(array $template, array $company, array $tender, ?array $pricing): string
-    {
-        $path = tempnam(sys_get_temp_dir(), 'tk_docx_');
-        $this->documents->save($this->documents->buildFromTemplate($template, $company, $tender, $pricing), $path);
-
-        return $path;
-    }
-
-    private function render(string $form, array $company, array $tender, ?array $pricing): string
-    {
-        $path = tempnam(sys_get_temp_dir(), 'tk_docx_');
-        $this->documents->save($this->documents->build($form, $company, $tender, $pricing), $path);
-
-        return $path;
+        return response()->json([
+            'values' => OfferValues::values($company, $tender, $totals, $pricing),
+            'categories' => $categories,
+            'has_pricing' => $totals !== null,
+            'vat_rate' => (float) ($pricing['vat_rate'] ?? 17),
+        ]);
     }
 
     private function context(Request $request, TenderAnalysis $analysis): array
@@ -305,6 +220,7 @@ class OfferController extends Controller
             'notice_date' => $noticeDate,
             'lots' => $result['overview']['lots'],
             'validity_days' => $validity,
+            'submission_date' => TenderAnalysisSchema::submissionDeadline($result) ?? '',
             'documents' => $documents,
         ];
     }

@@ -30,7 +30,6 @@ class TeamFeaturesTest extends TestCase
         Storage::fake('local');
         $this->ai = new FakeTenderAi();
         $this->app->instance(TenderAiClient::class, $this->ai);
-        config(['services.anthropic.auto_forms' => false]);
         CompanyProfile::create(['data' => ['name' => 'Media Sky d.o.o. Živinice', 'short_name' => 'Media Sky', 'id_number' => '4218000000000']]);
     }
 

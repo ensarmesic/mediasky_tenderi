@@ -83,10 +83,9 @@ Route::prefix('api/company')->middleware('session.user')->controller(CompanyCont
 
 // Obrasci za ponudu (Word)
 Route::prefix('api')->middleware('session.user')->controller(OfferController::class)->group(function () {
+    Route::get('/analyses/{id}/annexes', 'annexes')->whereNumber('id');
+    Route::get('/analyses/{id}/fill-values', 'fillValues')->whereNumber('id');
     Route::get('/analyses/{id}/forms', 'index')->whereNumber('id');
-    Route::get('/analyses/{id}/forms/all', 'downloadAll')->whereNumber('id');
-    Route::post('/analyses/{id}/forms/extract', 'extract')->whereNumber('id')->middleware(['throttle:6,1', 'ai.budget']);
-    Route::get('/analyses/{id}/forms/{form}', 'download')->whereNumber('id')->where('form', '[a-z0-9-]+');
     Route::post('/price-form', 'priceForm');
     Route::post('/price-history/suggest', 'suggestPrices');
 });

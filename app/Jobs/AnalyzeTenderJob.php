@@ -90,10 +90,6 @@ class AnalyzeTenderJob implements ShouldQueue
             return;
         }
 
-        // Obrasci iz TD odmah nakon analize: dokumentacija je još u kešu, pa je izdvajanje višestruko jeftinije.
-        if (config('services.anthropic.auto_forms', true)) {
-            ExtractFormsJob::run($analysis->fresh(), $ai, $analysis->user_id);
-        }
     }
 
     /** Poziva se i kad radnik prekine posao (timeout, pad procesa). */

@@ -53,11 +53,7 @@ return [
         'offer_check_max_tokens' => (int) env('ANTHROPIC_OFFER_CHECK_MAX_TOKENS', 64000),
         // Izdvajanje obrazaca iz TD (prepisivanje teksta): Sonnet s niskim effortom je dovoljan.
         // Model i effort trebaju biti isti kao za analizu: tada izdvajanje čita dokumentaciju iz keša analize.
-        'forms_model' => env('ANTHROPIC_FORMS_MODEL', env('ANTHROPIC_ANALYSIS_MODEL', 'claude-sonnet-5-5')),
-        'forms_effort' => env('ANTHROPIC_FORMS_EFFORT', env('ANTHROPIC_ANALYSIS_EFFORT', 'medium')),
         // Obrasci iz TD se izdvajaju automatski odmah nakon analize.
-        'auto_forms' => filter_var(env('ANTHROPIC_AUTO_FORMS', true), FILTER_VALIDATE_BOOL),
-        'forms_max_tokens' => (int) env('ANTHROPIC_FORMS_MAX_TOKENS', 32000),
         // Zapisnik o otvaranju ponuda (nekoliko stranica, prepisivanje tabele)
         'opening_model' => env('ANTHROPIC_OPENING_MODEL', 'claude-sonnet-5-5'),
         'opening_effort' => env('ANTHROPIC_OPENING_EFFORT', 'low'),
