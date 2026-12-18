@@ -33,6 +33,11 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app'),
+            // Web server i queue radnik mogu biti različiti korisnici: grupa (i ACL) smije čitati i pisati, ostali ne.
+            'permissions' => [
+                'file' => ['public' => 0664, 'private' => 0660],
+                'dir' => ['public' => 0775, 'private' => 0770],
+            ],
             'throw' => false,
         ],
 
