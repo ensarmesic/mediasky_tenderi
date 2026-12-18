@@ -119,7 +119,8 @@ final class BackupService
         $c = config('database.connections.'.config('database.default'));
         $binary = trim((string) @shell_exec(PHP_OS_FAMILY === 'Windows' ? 'where mysqldump 2>NUL' : 'command -v mysqldump 2>/dev/null'));
         if ($binary !== '') {
-            $cmd = sprintf('%s --single-transaction --quick --no-tablespaces -h %s -P %s -u %s %s',
+            // --no-defaults: lični ~/.my.cnf korisnika (npr. red "database=") ne smije oboriti backup.
+            $cmd = sprintf('%s --no-defaults --single-transaction --quick --no-tablespaces -h %s -P %s -u %s %s',
                 escapeshellarg(strtok($binary, "\r\n")), escapeshellarg((string) $c['host']), escapeshellarg((string) $c['port']),
                 escapeshellarg((string) $c['username']), escapeshellarg((string) $c['database']));
             $process = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['MYSQL_PWD' => (string) $c['password']] + getenv());
