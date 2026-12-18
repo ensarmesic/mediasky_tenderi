@@ -2,7 +2,7 @@
 
 namespace App\Services\Offers;
 
-use Illuminate\Support\Facades\DB;
+use App\Models\CalculatorTender;
 
 /**
  * Prijedlog jediničnih cijena iz ranijih kalkulacija (svi tenderi u kalkulatoru),
@@ -24,30 +24,26 @@ final class PriceHistory
     public static function load(): self
     {
         $history = new self();
-        foreach (DB::table('app_state')->pluck('payload') as $payload) {
-            $bundle = json_decode((string) $payload, true) ?: [];
-            foreach (($bundle['allTenders'] ?? []) as $tender) {
-                $state = $tender['state'] ?? [];
-                foreach (($state['rows'] ?? []) as $row) {
-                    $price = OfferPricing::num($row['price'] ?? '');
-                    $description = trim((string) ($row['description'] ?? ''));
-                    if ($price <= 0 || $description === '') {
-                        continue;
-                    }
-                    $tokens = self::tokens($description.' '.($row['description2'] ?? ''));
-                    if (!$tokens) {
-                        continue;
-                    }
-                    $history->catalog[] = [
-                        'tokens' => $tokens,
-                        'unit' => self::unit($row['unit'] ?? ''),
-                        'price' => $price,
-                        'description' => $description,
-                        'tender' => trim((string) ($state['tenderName'] ?? $tender['label'] ?? '')),
-                        'tender_id' => (string) ($tender['id'] ?? ''),
-                        'updated_at' => $tender['updatedAt'] ?? null,
-                    ];
+        foreach (CalculatorTender::orderByDesc('id')->cursor() as $tender) {
+            foreach (($tender->state()['rows'] ?? []) as $row) {
+                $price = OfferPricing::num($row['price'] ?? '');
+                $description = trim((string) ($row['description'] ?? ''));
+                if ($price <= 0 || $description === '') {
+                    continue;
                 }
+                $tokens = self::tokens($description.' '.($row['description2'] ?? ''));
+                if (!$tokens) {
+                    continue;
+                }
+                $history->catalog[] = [
+                    'tokens' => $tokens,
+                    'unit' => self::unit($row['unit'] ?? ''),
+                    'price' => $price,
+                    'description' => $description,
+                    'tender' => $tender->name,
+                    'tender_id' => $tender->uid,
+                    'updated_at' => $tender->updated_at?->toIso8601String(),
+                ];
             }
         }
 

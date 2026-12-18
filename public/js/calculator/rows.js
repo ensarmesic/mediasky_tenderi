@@ -12,10 +12,11 @@ function rowAltTotal(row, field) {
 }
 function normalizeMaterialEntries(entries) {
   if (!Array.isArray(entries) || entries.length === 0) {
-    return [{ id: `mat-${Date.now()}-${Math.floor(Math.random() * 100000)}`, name: "", price: "" }];
+    // Ista oznaka kod svih korisnika, da se prazan red materijala pri spajanju ne udvostruči.
+    return [{ id: "mat-1", name: "", price: "" }];
   }
   return entries.map((entry, index) => ({
-    id: String(entry?.id || `mat-${Date.now()}-${index}-${Math.floor(Math.random() * 100000)}`),
+    id: String(entry?.id || `mat-red-${index}`),
     name: String(entry?.name ?? ""),
     price: String(entry?.price ?? ""),
   }));
@@ -161,7 +162,7 @@ function addRow(data = {}) {
   const categoryRows = rows.filter((row) => normalizeCategory(row.category) === category);
   ensureCategoryRowCodes(categoryRows);
   rows.push({
-    id: nextRowId++,
+    id: uniqueId(),
     category,
     itemCode: normalizeItemCode(data.itemCode) || nextTopLevelItemCode(categoryRows),
     description: data.description || "",
@@ -200,7 +201,7 @@ function addSubItem(parentId) {
     }
   }
   const newRow = {
-    id: nextRowId++,
+    id: uniqueId(),
     category,
     itemCode,
     description: "",
@@ -230,7 +231,7 @@ function duplicateRow(rowId) {
   const category = normalizeCategory(source.category);
   const categoryRows = rows.filter((row) => normalizeCategory(row.category) === category);
   const copy = JSON.parse(JSON.stringify(source));
-  copy.id = nextRowId++;
+  copy.id = uniqueId();
   copy.itemCode = nextTopLevelItemCode(categoryRows);
   copy.materials = normalizeMaterialEntries(copy.materials).map((entry) => ({
     ...entry,

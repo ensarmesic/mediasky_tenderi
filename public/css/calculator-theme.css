@@ -1030,13 +1030,11 @@ html body.tk-calculator .import-lots input { margin: 3px 0 0 !important; flex: n
 body.tk-calculator .import-lots small { color: var(--tk-muted); white-space: nowrap; }
 html body.tk-calculator .import-preview-table .import-lot-row td { font-weight: 700; background: var(--tk-surface-2) !important; }
 
-/* Kalkulacije kolega ispod vlastitih tendera */
-body.tk-calculator .shared-tenders-head { margin-top: 20px; }
-body.tk-calculator .shared-tenders-empty { margin: 4px 0 0; color: var(--tk-muted); font-size: 14px; }
-.shared-tender-scroll { max-height: 55vh; overflow: auto; border: 1px solid var(--tk-border); border-radius: 10px; }
-body.tk-calculator .tk-dialog .shared-tender-table { min-width: 720px !important; }
-body.tk-calculator .tk-dialog .shared-tender-table td { white-space: normal !important; overflow-wrap: anywhere; vertical-align: top; }
-body.tk-calculator .tk-dialog .shared-tender-table .tk-num { text-align: right !important; white-space: nowrap !important; }
+/* Zajednički rad na tenderu */
+body.tk-calculator .tender-presence { display: inline-flex; align-items: center; margin-left: 10px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--tk-brand-soft); color: var(--tk-brand); }
+body.tk-calculator .tender-presence[hidden] { display: none; }
+@keyframes remote-change { from { box-shadow: inset 4px 0 0 var(--tk-brand), inset 0 0 0 200px var(--tk-brand-soft); } to { box-shadow: none; } }
+body.tk-calculator tr.is-remote-change > td { animation: remote-change 2.5s ease-out; }
 body.tk-calculator .tender-meta { min-width: 0; overflow-wrap: anywhere; }
 body.tk-calculator .tender-actions { flex: 0 0 auto; }
 body.tk-calculator .tender-actions button { white-space: nowrap; }

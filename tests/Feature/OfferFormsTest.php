@@ -55,7 +55,7 @@ class OfferFormsTest extends TestCase
 
     private function calculatorState(User $user, int $analysisId): void
     {
-        DB::table('app_state')->insert(['user_id' => $user->id, 'payload' => json_encode(['allTenders' => [[
+        $this->calculatorTender($user, [
             'id' => 't1', 'analysisId' => $analysisId, 'label' => 'Ucjevljenja',
             'state' => [
                 'tenderName' => 'Ucjevljenja kanala', 'vatRate' => '17',
@@ -67,7 +67,7 @@ class OfferFormsTest extends TestCase
                     ['category' => 'Lot 2 – Radovi', 'itemCode' => '1', 'description' => 'Cijev fi400', 'unit' => "m'", 'qty' => '30', 'price' => '100'],
                 ],
             ],
-        ]]])]);
+        ]);
     }
 
     private function docxText(string $content): string
@@ -161,41 +161,11 @@ class OfferFormsTest extends TestCase
         $this->withSession(['user_id' => $user->id])->postJson('/api/price-form', ['tender' => ['rows' => []]])->assertStatus(422);
     }
 
-    public function test_colleagues_see_calculations_and_forms_use_them_when_own_prices_are_missing(): void
-    {
-        $ana = $this->user(false, 'ana');
-        $ivo = $this->user(false, 'ivo');
-        $this->profile();
-        $analysis = $this->analysis($ana);
-        $tender = fn (string $id, string $price) => ['id' => $id, 'analysisId' => $analysis->id, 'updatedAt' => '2026-12-18T10:00:00Z', 'state' => [
-            'tenderName' => 'Kanal', 'vatRate' => '17', 'categories' => ['Radovi'], 'categoryDiscounts' => ['Radovi' => '10'],
-            'rows' => [['category' => 'Radovi', 'description' => 'Iskop', 'unit' => 'm3', 'qty' => '10', 'price' => $price]],
-        ]];
-        $save = fn (User $u, array $tenders) => $this->withSession(['user_id' => $u->id])->putJson('/api/state', ['allTenders' => $tenders, 'rows' => []])->assertOk();
-        $save($ana, [$tender('t-1', '100')]);
-
-        $this->withSession(['user_id' => $ivo->id])->getJson('/api/shared-tenders')->assertOk()->assertJsonCount(1, 'items')
-            ->assertJsonPath('items.0.owner', 'ana')->assertJsonPath('items.0.net', 900);
-        $this->getJson("/api/shared-tenders/{$ana->id}/t-1")->assertOk()->assertJsonPath('state.rows.0.price', '100')->assertJsonPath('lots.0.sections.0.net', 900);
-        $this->getJson("/api/shared-tenders/{$ana->id}/nema")->assertNotFound();
-        $this->getJson("/api/analyses/{$analysis->id}/forms")->assertJsonPath('calculator.owner', 'ana')->assertJsonPath('calculator.lots.0.net', 900);
-
-        // Prazna vlastita kalkulacija ne sakriva koleginu, a vlastite cijene imaju prednost.
-        $save($ivo, [$tender('t-2', '')]);
-        $this->getJson("/api/analyses/{$analysis->id}/forms")->assertJsonPath('calculator.owner', 'ana');
-        $save($ivo, [$tender('t-2', '50')]);
-        $this->getJson("/api/analyses/{$analysis->id}/forms")->assertJsonPath('calculator.owner', null)->assertJsonPath('calculator.lots.0.net', 450);
-        $this->withSession(['user_id' => $ana->id])->getJson('/api/shared-tenders')->assertJsonCount(1, 'items')->assertJsonPath('items.0.owner', 'ivo');
-
-        $this->flushSession();
-        $this->getJson('/api/shared-tenders')->assertUnauthorized();
-    }
-
     public function test_price_history_suggests_similar_items(): void
     {
         $user = $this->user();
         $other = $this->user(false, 'kolega');
-        DB::table('app_state')->insert(['user_id' => $other->id, 'payload' => json_encode(['allTenders' => [
+        foreach ([
             ['id' => 'old1', 'updatedAt' => '2026-10-01T10:00:00Z', 'state' => ['tenderName' => 'Kanal Jelah', 'rows' => [
                 ['description' => 'Nabavka, transport i ugradnja korugovanih cijevi FI400 SN8', 'unit' => "m'", 'qty' => '20', 'price' => '62,50'],
                 ['description' => 'Mašinski iskop rova u materijalu III kategorije', 'unit' => 'm3', 'qty' => '100', 'price' => '9'],
@@ -204,7 +174,9 @@ class OfferFormsTest extends TestCase
             ['id' => 'current', 'state' => ['tenderName' => 'Trenutni', 'rows' => [
                 ['description' => 'Ugradnja korugovanih cijevi fi400 SN8', 'unit' => 'm1', 'qty' => '5', 'price' => '999'],
             ]]],
-        ]])]);
+        ] as $tender) {
+            $this->calculatorTender($other, $tender);
+        }
 
         $response = $this->withSession(['user_id' => $user->id])->postJson('/api/price-history/suggest', [
             'tender_id' => 'current',

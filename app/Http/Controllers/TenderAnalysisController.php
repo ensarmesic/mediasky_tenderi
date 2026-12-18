@@ -8,6 +8,7 @@ use App\Jobs\AssessTenderJob;
 use App\Jobs\DraftTenderLetterJob;
 use App\Jobs\ReadOpeningJob;
 use App\Models\TenderDraft;
+use App\Models\CalculatorTender;
 use App\Models\CompanyDocument;
 use App\Models\CompanyReference;
 use App\Models\TenderAnalysis;
@@ -97,15 +98,7 @@ class TenderAnalysisController extends Controller
             ->get()
             ->map(fn (TenderAnalysis $a) => $this->withQueueHint($a->toSummary(), $a));
 
-        $calculator = ['tenders' => 0, 'rows' => 0];
-        $payload = DB::table('app_state')->where('user_id', $user->id)->value('payload');
-        if ($payload) {
-            $state = json_decode($payload, true) ?: [];
-            foreach ($state['allTenders'] ?? [] as $tender) {
-                $calculator['tenders']++;
-                $calculator['rows'] += count($tender['state']['rows'] ?? []);
-            }
-        }
+        $calculator = ['tenders' => CalculatorTender::count(), 'rows' => (int) CalculatorTender::sum('rows_count')];
 
         return response()->json([
             'counts' => [

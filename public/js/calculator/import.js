@@ -362,7 +362,7 @@ function applyPendingImport() {
       linkTenderToAnalysis(pendingImport.analysisId, lot.lot);
       saveState();
     });
-    finishImport(lots.length > 1 ? `Napravljeno ${lots.length} tendera, po jedan za svaki lot. Otvorite ih u "Moji tenderi".` : `Lot ${lots[0].lot} je uvezen kao zaseban tender.`);
+    finishImport(lots.length > 1 ? `Napravljeno ${lots.length} tendera, po jedan za svaki lot. Otvorite ih pod "Tenderi".` : `Lot ${lots[0].lot} je uvezen kao zaseban tender.`);
     return;
   }
   const mode = document.querySelector('input[name="importMode"]:checked')?.value || "new";
@@ -406,7 +406,7 @@ function importRowsIntoTender(sources, clear) {
     if (!categories.includes(category)) categories.push(category);
     if (!(category in categoryDiscounts)) categoryDiscounts[category] = "0";
     rows.push({
-      id: nextRowId++, category,
+      id: uniqueId(), category,
       itemCode: normalizeItemCode(source.itemCode),
       description: source.description || "",
       description2: source.description2 || "",
@@ -467,6 +467,19 @@ async function importFromAnalysisIfRequested() {
     }
     if (!response.ok || !Array.isArray(result.rows)) {
       throw new Error(result.message || "Stavke iz analize nije moguće učitati.");
+    }
+    // Tenderi su zajednički: ako ga je neko već prebacio, nudi se njegov umjesto duplikata bez cijena.
+    const existing = allTenders.find((t) => Number(t.analysisId) === Number(analysisId) && (!lot || t.lot === lot));
+    if (existing) {
+      const again = await window.Tk.confirmDialog({
+        title: "Ovaj tender je već u kalkulatoru",
+        message: `Već postoji „${tenderName(existing)}“${existing.info?.owner ? ` (autor: ${existing.info.owner})` : ""}. Dugme „Odustani“ otvara taj tender. Ponovo ga prebacite samo ako je predmjer promijenjen: nastaje novi tender bez cijena, a obrasci koriste njega.`,
+        confirmLabel: "Prebaci ponovo",
+      });
+      if (!again) {
+        await switchTender(existing.id);
+        return;
+      }
     }
     pendingImport = result;
     renderImportSummary(pendingImport);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CalculatorTender;
 use App\Models\TenderAnalysis;
 use App\Models\TenderQuestion;
 use App\Models\User;
@@ -32,7 +33,7 @@ class AccountController extends Controller
                 'ai_cost_month' => round(AiUsage::thisMonth($user->id), 2),
                 'ai_cost_total' => round(AiUsage::total(null, $user->id), 2),
                 'questions_total' => TenderQuestion::where('user_id', $user->id)->count(),
-                'calculator_tenders' => $this->calculatorTenders($user->id),
+                'calculator_tenders' => CalculatorTender::where('created_by', $user->id)->count(),
             ],
             'recent' => (clone $mine)->latest('id')->limit(5)->get()->map(fn (TenderAnalysis $a) => [
                 'id' => $a->id,
@@ -233,13 +234,5 @@ class AccountController extends Controller
             'last_login_at' => $user->last_login_at?->toIso8601String(),
             'previous_login_at' => $user->previous_login_at?->toIso8601String(),
         ];
-    }
-
-    private function calculatorTenders(int $userId): int
-    {
-        $payload = DB::table('app_state')->where('user_id', $userId)->value('payload');
-        $state = $payload ? json_decode($payload, true) : null;
-
-        return is_array($state['allTenders'] ?? null) ? count($state['allTenders']) : 0;
     }
 }

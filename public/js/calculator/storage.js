@@ -1,15 +1,6 @@
-/* Kalkulator: Čuvanje stanja: tenderi u kalkulatoru, localStorage i server, prebacivanje između tendera. (dio public/app.js, učitava se prije njega) */
+/* Kalkulator: stanje otvorenog tendera i rad sa spiskom: otvaranje, novi, kopiranje, brisanje. Čuvanje i usaglašavanje
+   sa serverom je u sync.js. (dio public/app.js, učitava se prije njega) */
 
-function parseBundle(raw) {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") return parsed;
-  } catch {
-    return null;
-  }
-  return null;
-}
 function normalizeStorageUserPart(value) {
   const normalized = String(value || "")
     .trim()
@@ -19,68 +10,41 @@ function normalizeStorageUserPart(value) {
   return normalized || "unknown";
 }
 async function configureStorageKeys() {
-  const response = await fetch("/api/me", { method: "GET" });
-  if (!response.ok) {
+  const { data: me } = await tenderRequest("GET", "/api/me");
+  if (!me.authenticated) {
     window.location.href = "/login";
     throw new Error("auth");
   }
-  const me = await response.json();
-  const userPart = normalizeStorageUserPart(me?.username);
-  STORAGE_KEY = `${STORAGE_KEY_BASE}__${userPart}`;
-  LEGACY_STORAGE_KEY = `${LEGACY_STORAGE_KEY_BASE}__${userPart}`;
+  STORAGE_KEY = `${STORAGE_KEY_BASE}__${normalizeStorageUserPart(me.username)}`;
 }
-function bundleTenderCount(bundle) {
-  if (!bundle || typeof bundle !== "object") return 0;
-  if (Array.isArray(bundle.allTenders)) return bundle.allTenders.length;
-  return 0;
+function findTender(id) {
+  return allTenders.find((tender) => tender.id === id);
 }
-function bundleTotalRows(bundle) {
-  if (!bundle || typeof bundle !== "object") return 0;
-  if (!Array.isArray(bundle.allTenders)) return 0;
-  return bundle.allTenders.reduce((acc, tender) => {
-    const rows = tender?.state?.rows;
-    return acc + (Array.isArray(rows) ? rows.length : 0);
-  }, 0);
+function newTenderId() {
+  return `t-${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
 }
-async function fetchRemoteState() {
-  try {
-    const response = await fetch(API_STATE_URL, { method: "GET" });
-    if (!response.ok) return null;
-    return await response.json();
-  } catch {
-    return null;
-  }
+/** Ono što se čuva i poredi; ostalo na tenderu su podaci za spisak. */
+function tenderContent(tender) {
+  if (tender.id === activeTenderId) applyCurrentStateToActiveTender();
+  const content = { label: tender.label || "", state: tender.state };
+  if (tender.analysisId) content.analysisId = tender.analysisId;
+  if (tender.lot) content.lot = tender.lot;
+  return cloneValue(content);
 }
-function pushRemoteState(payload) {
-  // Serialize saves so a slower, older request can never overwrite newer data.
-  remoteSaveQueue = remoteSaveQueue
-    .catch(() => undefined)
-    .then(async () => {
-      const response = await fetch(API_STATE_URL, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!response.ok) {
-        throw new Error(`save_failed_${response.status}`);
-      }
-      setSaveStatus("saved");
-    })
-    .catch(() => {
-      // The local copy remains authoritative until the next successful save.
-      setSaveStatus("error");
-    });
-  return remoteSaveQueue;
+function setTenderContent(tender, content) {
+  tender.label = content.label || "";
+  tender.state = { ...emptyTenderState(), ...cloneValue(content.state) };
+  if (content.analysisId) tender.analysisId = content.analysisId;
+  else delete tender.analysisId;
+  if (content.lot) tender.lot = content.lot;
+  else delete tender.lot;
 }
-function setSaveStatus(status) {
-  if (!saveStatusEl) return;
-  saveStatusEl.classList.toggle("is-saving", status === "saving");
-  saveStatusEl.classList.toggle("is-error", status === "error");
-  saveStatusEl.textContent = status === "saving"
-    ? "Čuvanje izmjena…"
-    : status === "error"
-      ? "Sačuvano lokalno — server nije dostupan"
-      : "Sve izmjene su sačuvane";
+function isBlankTender(tender) {
+  const state = tender.state || {};
+  return !(state.rows || []).length && !(state.categories || []).length && !String(state.tenderName || "").trim();
+}
+function setInputValue(input, value) {
+  if (input && input.value !== value) input.value = value;
 }
 function currentStatePayload() {
   return {
@@ -143,36 +107,11 @@ function applyAltColumnLabels(labels) {
 function newTenderLabel() {
   return `Tender ${allTenders.length + 1}`;
 }
-function saveStorageBundle() {
-  const payload = {
-    allTenders,
-    activeTenderId,
-  };
-  safeLocalStorageSet(STORAGE_KEY, JSON.stringify(payload));
-  setSaveStatus("saving");
-  const remotePayload = {
-    ...payload,
-    _allowEmptyOverwrite: bundleTotalRows(payload) === 0,
-  };
-  if (remoteSaveTimer) {
-    clearTimeout(remoteSaveTimer);
-  }
-  remoteSaveTimer = setTimeout(() => {
-    pushRemoteState(remotePayload);
-  }, 250);
-}
 function applyCurrentStateToActiveTender() {
-  if (!activeTenderId) return;
-  const tender = allTenders.find((t) => t.id === activeTenderId);
+  const tender = findTender(activeTenderId);
   if (!tender) return;
   tender.state = currentStatePayload();
-  tender.updatedAt = new Date().toISOString();
   tender.label = (tender.state.tenderName || tender.label || "Tender").trim();
-}
-function saveState() {
-  applyCurrentStateToActiveTender();
-  saveStorageBundle();
-  scheduleTenderListRender();
 }
 function scheduleTenderListRender() {
   if (tenderListRenderPending) return;
@@ -184,7 +123,7 @@ function scheduleTenderListRender() {
 }
 function applyStateToUI(state) {
   categories = Array.isArray(state.categories) ? state.categories.map((v) => String(v || "").trim()).filter(Boolean) : [];
-  categoryDiscounts = state.categoryDiscounts && typeof state.categoryDiscounts === "object" ? state.categoryDiscounts : {};
+  categoryDiscounts = isPlainObject(state.categoryDiscounts) ? state.categoryDiscounts : {};
   rows = Array.isArray(state.rows) ? state.rows.map((row) => ({
     ...row,
     itemCode: normalizeItemCode(row?.itemCode),
@@ -198,12 +137,13 @@ function applyStateToUI(state) {
   nextRowId = Number.isFinite(state.nextRowId) ? state.nextRowId : 1;
   reductionScenarios = Array.isArray(state.reductionScenarios) ? state.reductionScenarios : [];
   nextReductionScenarioId = Number.isFinite(state.nextReductionScenarioId) ? state.nextReductionScenarioId : 1;
-  categoryReductionScenarios = Array.isArray(state.categoryReductionScenarios) ? state.categoryReductionScenarios : [];
+  categoryReductionScenarios = (Array.isArray(state.categoryReductionScenarios) ? state.categoryReductionScenarios : [])
+    .map((scenario) => ({ ...scenario, rates: isPlainObject(scenario?.rates) ? scenario.rates : {} }));
   nextCategoryReductionScenarioId = Number.isFinite(state.nextCategoryReductionScenarioId) ? state.nextCategoryReductionScenarioId : 1;
   applyAltColumnLabels(state.altColumnLabels);
-  if (tenderNameInput) tenderNameInput.value = typeof state.tenderName === "string" ? state.tenderName : "";
-  if (offerNumberInput) offerNumberInput.value = typeof state.offerNumber === "string" ? state.offerNumber : "";
-  if (vatRateInput) vatRateInput.value = state.vatRate != null ? String(state.vatRate) : "17";
+  setInputValue(tenderNameInput, typeof state.tenderName === "string" ? state.tenderName : "");
+  setInputValue(offerNumberInput, typeof state.offerNumber === "string" ? state.offerNumber : "");
+  setInputValue(vatRateInput, state.vatRate != null ? String(state.vatRate) : "17");
   syncPrintMeta();
 }
 function syncPrintMeta() {
@@ -220,65 +160,105 @@ function syncPrintMeta() {
     printVatRateEl.textContent = value || "17";
   }
 }
-function switchTender(tenderId) {
-  if (!tenderId || tenderId === activeTenderId) return;
-  applyCurrentStateToActiveTender();
-  const tender = allTenders.find((t) => t.id === tenderId);
-  if (!tender) return;
-  activeTenderId = tenderId;
-  applyStateToUI(tender.state || emptyTenderState());
-  renderCategoryList();
-  renderTable();
+/** Postavlja tender kao otvoren i crta ga. Samo crtanje nije izmjena, pa se ništa ne šalje. */
+function openTender(tender) {
+  activeTenderId = tender.id;
+  presentColleagues = [];
+  renderPresence();
+  applyingRemote = true;
+  try {
+    applyStateToUI(tender.state || emptyTenderState());
+    renderCategoryList();
+    renderTable();
+  } finally {
+    applyingRemote = false;
+  }
+  const info = syncInfo(tender.id);
+  if (info.version && !info.dirty) info.base = tenderContent(tender);
+  safeLocalStorageSet(`${STORAGE_KEY}__otvoren`, tender.id);
   renderTendersList();
-  saveStorageBundle();
+}
+async function switchTender(tenderId) {
+  if (!tenderId || tenderId === activeTenderId) return;
+  const tender = findTender(tenderId);
+  if (!tender) return;
+  const info = syncInfo(tenderId);
+  if (!tender.state || (info.version && !info.dirty)) {
+    try {
+      await inSyncQueue(() => loadTender(tender));
+    } catch (error) {
+      window.showToast?.(error.message, "error", 4000);
+      return;
+    }
+  }
+  applyCurrentStateToActiveTender();
+  openTender(tender);
+  pollTenders().catch(() => undefined);
+}
+function addTender(state, label) {
+  applyCurrentStateToActiveTender();
+  const tender = { id: newTenderId(), label, state };
+  allTenders.unshift(tender);
+  openTender(tender);
+  return tender;
 }
 function createTender() {
   saveState();
-  const id = `t-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-  const tender = {
-    id,
-    label: newTenderLabel(),
-    updatedAt: new Date().toISOString(),
-    state: emptyTenderState(),
-  };
-  allTenders.unshift(tender);
-  activeTenderId = id;
-  applyStateToUI(tender.state);
-  renderCategoryList();
-  renderTable();
-  renderTendersList();
-  saveStorageBundle();
+  addTender(emptyTenderState(), newTenderLabel());
 }
-function duplicateTender(tenderId) {
-  applyCurrentStateToActiveTender();
-  const source = allTenders.find((tender) => tender.id === tenderId);
+async function duplicateTender(tenderId) {
+  const source = findTender(tenderId);
   if (!source) return;
-  const id = `t-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-  const state = JSON.parse(JSON.stringify(source.state || emptyTenderState()));
+  if (!source.state) {
+    try {
+      await inSyncQueue(() => loadTender(source));
+    } catch (error) {
+      window.showToast?.(error.message, "error", 4000);
+      return;
+    }
+  }
+  const { state } = tenderContent(source);
   state.tenderName = `${state.tenderName || source.label || "Tender"} - kopija`;
-  const copy = { id, label: state.tenderName, updatedAt: new Date().toISOString(), state };
-  allTenders.unshift(copy);
-  activeTenderId = id;
-  applyStateToUI(state);
-  renderCategoryList();
-  renderTable();
-  renderTendersList();
-  saveStorageBundle();
+  addTender(state, state.tenderName);
+  saveState();
 }
-function deleteTender(tenderId) {
-  const tender = allTenders.find((t) => t.id === tenderId);
-  const label = tender?.label || "Tender";
-  if (!window.confirm(`Obrisati tender "${label}"?`)) return;
-  allTenders = allTenders.filter((t) => t.id !== tenderId);
+async function deleteTender(tenderId) {
+  const tender = findTender(tenderId);
+  if (!tender) return;
+  if (!window.confirm(`Obrisati tender "${tenderName(tender)}"? Briše se za sve korisnike.`)) return;
+  try {
+    await inSyncQueue(async () => {
+      if (!syncInfo(tenderId).version) return;
+      const result = await tenderRequest("DELETE", tenderUrl(tenderId));
+      if (!result.ok && result.status !== 404) throw new Error(result.data.message || "Brisanje nije uspjelo.");
+    });
+  } catch (error) {
+    window.showToast?.(error.message, "error", 4000);
+    return;
+  }
+  dropTender(tenderId, false);
+}
+/** Uklanja tender iz preglednika; ako je bio otvoren, otvara sljedeći. */
+function dropTender(tenderId, byColleague = true) {
+  const tender = findTender(tenderId);
+  if (!tender) return;
+  if (byColleague) window.showToast?.(`Tender "${tenderName(tender)}" je u međuvremenu obrisan.`, "warn", 5000);
+  allTenders = allTenders.filter((item) => item.id !== tenderId);
+  tenderSync.delete(tenderId);
   if (activeTenderId === tenderId) {
-    activeTenderId = allTenders[0]?.id || null;
-    const next = allTenders.find((t) => t.id === activeTenderId);
-    applyStateToUI(next?.state || emptyTenderState());
-    renderCategoryList();
-    renderTable();
+    activeTenderId = null;
+    if (!allTenders.length) openTender(newLocalTender());
+    else switchTender(allTenders[0].id);
   }
   renderTendersList();
-  saveStorageBundle();
+}
+function newLocalTender() {
+  const tender = { id: newTenderId(), label: "Tender 1", state: emptyTenderState() };
+  allTenders.unshift(tender);
+  return tender;
+}
+function tenderName(tender) {
+  return tender.state?.tenderName?.trim() || tender.info?.name || tender.label || "Tender";
 }
 function renderTendersList() {
   if (!tendersListEl) return;
@@ -286,50 +266,39 @@ function renderTendersList() {
   allTenders.forEach((tender) => {
     const row = document.createElement("div");
     row.className = `tender-row${tender.id === activeTenderId ? " active" : ""}`;
-    const name = tender.state?.tenderName?.trim() || tender.label || "Tender";
+    const info = tender.info;
+    const details = [
+      tender.state?.offerNumber || info?.offer_number,
+      info && `${info.rows} stavki`,
+      info && info.net > 0 && `${formatBam(info.net)} bez PDV-a`,
+      info?.owner && `autor: ${info.owner}`,
+      info?.editor && `zadnja izmjena: ${info.editor}, ${window.Tk.formatDate(info.updated_at, true)}`,
+    ].filter(Boolean).join(" · ");
     row.innerHTML = `
       <div class="tender-meta">
-        <strong>${escapeHtml(name)}</strong>
-        <small>${escapeHtml(tender.state?.offerNumber || "")}</small>
+        <strong>${escapeHtml(tenderName(tender))}</strong>
+        <small>${escapeHtml(details || "novi tender")}</small>
       </div>
       <div class="tender-actions">
         <button type="button" data-action="open-tender" data-tender-id="${escapeAttr(tender.id)}">Otvori</button>
         <button type="button" data-action="duplicate-tender" data-tender-id="${escapeAttr(tender.id)}">Kopiraj</button>
-        <button type="button" data-action="delete-tender" data-tender-id="${escapeAttr(tender.id)}">Obrisi</button>
+        ${!info || info.can_delete ? `<button type="button" data-action="delete-tender" data-tender-id="${escapeAttr(tender.id)}">Obrisi</button>` : ""}
       </div>
     `;
     tendersListEl.appendChild(row);
   });
 }
-function loadState() {
-  const raw = safeLocalStorageGet(STORAGE_KEY);
-  if (!raw) {
-    const id = `t-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-    allTenders = [{ id, label: "Tender 1", updatedAt: new Date().toISOString(), state: emptyTenderState() }];
-    activeTenderId = id;
-    applyStateToUI(allTenders[0].state);
-    return;
-  }
-
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed.allTenders) && parsed.allTenders.length) {
-      allTenders = parsed.allTenders;
-      activeTenderId = parsed.activeTenderId || allTenders[0].id;
-      const active = allTenders.find((t) => t.id === activeTenderId) || allTenders[0];
-      activeTenderId = active.id;
-      applyStateToUI(active.state || emptyTenderState());
-      return;
-    }
-    // Backward compatibility for old single-tender format
-    const id = `t-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-    allTenders = [{ id, label: "Tender 1", updatedAt: new Date().toISOString(), state: parsed }];
-    activeTenderId = id;
-    applyStateToUI(parsed);
-  } catch {
-    const id = `t-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-    allTenders = [{ id, label: "Tender 1", updatedAt: new Date().toISOString(), state: emptyTenderState() }];
-    activeTenderId = id;
-    applyStateToUI(allTenders[0].state);
-  }
+/** Početno učitavanje: spisak, neposlane izmjene od ranije, pa zadnji otvoreni tender. */
+async function loadState() {
+  const result = await tenderRequest("GET", API_TENDERS_URL);
+  if (!result.ok) throw new Error("Spisak tendera nije učitan.");
+  syncStamp = result.data.stamp;
+  allTenders = [];
+  receiveTenderList(result.data.tenders);
+  await restoreUnsaved();
+  const tender = findTender(safeLocalStorageGet(`${STORAGE_KEY}__otvoren`)) || allTenders[0] || newLocalTender();
+  if (!tender.state) await loadTender(tender);
+  openTender(tender);
+  if (allTenders.some((item) => syncInfo(item.id).dirty)) flushTenders();
+  else setSaveStatus("saved");
 }

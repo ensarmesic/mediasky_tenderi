@@ -43,4 +43,10 @@ class User extends Authenticatable
         'password' => 'hashed', 'is_admin' => 'boolean', 'is_active' => 'boolean', 'reminders_enabled' => 'boolean',
         'last_login_at' => 'datetime', 'previous_login_at' => 'datetime',
     ];
+
+    /** Ime za prikaz kolegama; stariji nalozi imaju samo korisničko ime. */
+    public function displayName(): string
+    {
+        return trim((string) $this->name) ?: $this->username;
+    }
 }

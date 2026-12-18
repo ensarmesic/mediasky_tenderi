@@ -13,7 +13,7 @@
   <link rel="icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/styles.css?v=20261127-03" />
   <link rel="stylesheet" href="/css/app-shell.css?v=20261218-4" />
-  <link rel="stylesheet" href="/css/calculator-theme.css?v=20261218-3" />
+  <link rel="stylesheet" href="/css/calculator-theme.css?v=20261218-4" />
 </head>
 <body class="calc-alt-hidden app-loading tk-calculator" data-page="calculator">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
@@ -49,7 +49,7 @@
         <a class="workspace-tab" href="#scenariosSection" data-section-link="scenariosSection">Scenariji</a>
       </div>
       <div class="workspace-actions">
-        <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmjene su sačuvane</span>
+        <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmjene su sačuvane</span><span id="tenderPresence" class="tender-presence" aria-live="polite" hidden></span>
         <button id="saveTenderBtn" class="workspace-save-btn" type="button">Sačuvaj</button>
         <button id="importExcelBtn" class="import-btn" type="button">Uvoz PDF / Excel</button>
         <button id="exportExcelBtn" type="button">Izvoz Excel</button>
@@ -90,12 +90,10 @@
 
     <section id="tendersPanel" class="tenders-panel hidden">
       <div class="tenders-panel-head">
-        <h2>Moji tenderi</h2>
+        <h2>Zajednički tenderi</h2>
         <button id="newTenderBtn" type="button">+ Novi tender</button>
       </div>
       <div id="tendersList" class="tenders-list"></div>
-      <div class="tenders-panel-head shared-tenders-head"><h2>Kalkulacije kolega</h2></div>
-      <div id="sharedTendersList" class="tenders-list"></div>
     </section>
 
     <div class="setup-grid">
@@ -327,16 +325,17 @@
   <script src="/js/shell.js?v=20261218-2"></script>
   <!-- Kalkulator: funkcije po temama (public/js/calculator), pa app.js koji ga pokreće -->
   <script src="/js/calculator/utils.js?v=20261218-1"></script>
-  <script src="/js/calculator/storage.js?v=20261218-1"></script>
-  <script src="/js/calculator/import.js?v=20261218-2"></script>
-  <script src="/js/calculator/rows.js?v=20261218-1"></script>
+  <script src="/js/calculator/merge.js?v=20261218-1"></script>
+  <script src="/js/calculator/sync.js?v=20261218-1"></script>
+  <script src="/js/calculator/storage.js?v=20261218-2"></script>
+  <script src="/js/calculator/import.js?v=20261218-3"></script>
+  <script src="/js/calculator/rows.js?v=20261218-2"></script>
   <script src="/js/calculator/categories.js?v=20261218-1"></script>
   <script src="/js/calculator/table.js?v=20261218-1"></script>
   <script src="/js/calculator/totals.js?v=20261218-1"></script>
   <script src="/js/calculator/print.js?v=20261218-1"></script>
   <script src="/js/calculator/export.js?v=20261218-1"></script>
-  <script src="/js/calculator/shared.js?v=20261218-1"></script>
-  <script src="/app.js?v=20261218-2"></script>
+  <script src="/app.js?v=20261218-3"></script>
 </body>
 </html>
 

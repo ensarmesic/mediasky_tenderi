@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CalculatorTender;
 use App\Models\User;
 use App\Services\TenderImportService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Smalot\PdfParser\Parser;
 use ZipArchive;
@@ -168,127 +168,22 @@ return response()->json(['items' => User::orderBy('id')->get(['id', 'username', 
         return response()->json(['ok' => true, 'is_active' => $active]);
     }
 
-    public function resetUserData(Request $r)
-    {
-        $a = $this->auth($r, true);
-        if ($this->errorOrUser($a)) {
-            return $a;
-        }$u = User::find($r->input('user_id'));
-        if (! $u) {
-            return response()->json(['error' => 'user_not_found'], 404);
-        }DB::table('app_state')->where('user_id', $u->id)->delete();
-        DB::table('state_history')->where('user_id', $u->id)->delete();
-
-        return response()->json(['ok' => true]);
-    }
-
-    private function metrics($p): array
-    {
-        $sets = 0;
-        $rows = 0;
-        $net = 0;
-        if (isset($p['allTenders']) && is_array($p['allTenders'])) {
-            $sets = count($p['allTenders']);
-            foreach ($p['allTenders'] as $t) {
-                foreach (($t['state']['rows'] ?? []) as $r) {
-                    $rows++;
-                    $net += $this->num($r['qty'] ?? 0) * $this->num($r['price'] ?? 0);
-                }
-            }
-        } elseif (isset($p['rows']) && is_array($p['rows'])) {
-            $sets = 1;
-            $rows = count($p['rows']);
-            foreach ($p['rows'] as $r) {
-                $net += $this->num($r['qty'] ?? 0) * $this->num($r['price'] ?? 0);
-            }
-        }
-
-return compact('sets', 'rows', 'net');
-    }
-
-    private function num($v): float
-    {
-        $s = str_replace(' ', '', (string) $v);
-        if (str_contains($s, ',')) {
-            $s = str_replace(['.', ','], ['', '.'], $s);
-        } elseif (substr_count($s, '.') > 1) {
-            $s = str_replace('.', '', $s);
-        }
-
-return is_numeric($s) ? (float) $s : 0;
-    }
-
     public function dashboard(Request $r)
     {
         $a = $this->auth($r, true);
         if ($this->errorOrUser($a)) {
             return $a;
-        }$t = $rows = 0;
-        $net = 0;
-        foreach (DB::table('app_state')->pluck('payload') as $raw) {
-            $m = $this->metrics(json_decode($raw, true) ?: []);
-            $t += $m['sets'];
-            $rows += $m['rows'];
-            $net += $m['net'];
-        }$last = DB::table('state_history as s')->join('users as u', 'u.id', '=', 's.user_id')->orderByDesc('s.id')->limit(15)->get(['s.id', 's.scope', 's.created_at', 'u.username']);
+        }
+        $last = CalculatorTender::with('editor')->orderByDesc('updated_at')->limit(15)->get(['id', 'name', 'updated_by', 'updated_at']);
 
-        return response()->json(['users_total' => User::count(), 'users_active' => User::where('is_active', 1)->count(), 'total_tenders' => $t, 'total_tender_rows' => $rows, 'total_net_amount' => round($net, 2), 'last_updates' => $last]);
-    }
-
-    public function state(Request $r)
-    {
-        $u = $this->auth($r);
-        if ($this->errorOrUser($u)) {
-            return $u;
-        }$x = DB::table('app_state')->where('user_id', $u->id)->value('payload');
-        if ($x === null) {
-            return response()->json(['error' => 'no_state'], 404);
-        }$p = json_decode($x, true);
-
-        return $p === null ? response()->json(['error' => 'invalid_state'], 500) : response()->json($p);
-    }
-
-    public function saveState(Request $r)
-    {
-        $u = $this->auth($r);
-        if ($this->errorOrUser($u)) {
-            return $u;
-        }$p = $r->json()->all();
-        $old = DB::table('app_state')->where('user_id', $u->id)->value('payload');
-        $op = $old ? json_decode($old, true) : null;
-        $om = $this->metrics($op ?: []);
-        $nm = $this->metrics($p);
-        $protected = ! ($p['_allowEmptyOverwrite'] ?? false) && ($om['rows'] > 0 || $om['sets'] > 0) && $nm['rows'] === 0 && $nm['sets'] <= $om['sets'];
-        $store = $protected && $op !== null ? $op : $p;
-        $json = json_encode($store, JSON_UNESCAPED_UNICODE);
-        DB::transaction(function () use ($u, $old, $json) {
-            if ($old && $old !== $json) {
-                DB::table('state_history')->insert(['user_id' => $u->id, 'scope' => 'app_state', 'payload' => $old, 'created_at' => now()]);
-            }DB::table('app_state')->updateOrInsert(['user_id' => $u->id], ['payload' => $json, 'updated_at' => now()]);
-            $ids = DB::table('state_history')->where('user_id', $u->id)->where('scope', 'app_state')->orderByDesc('id')->offset(200)->limit(100000)->pluck('id');
-            if ($ids->isNotEmpty()) {
-                DB::table('state_history')->whereIn('id', $ids)->delete();
-            }
-        });
-
-        return response()->json(['ok' => true, 'protected_from_empty_overwrite' => $protected]);
-    }
-
-    public function stateHistory(Request $r)
-    {
-        $u = $this->auth($r);
-        if ($this->errorOrUser($u)) {
-            return $u;
-        }if ($r->input('scope', 'app_state') !== 'app_state') {
-            return response()->json(['error' => 'invalid_scope'], 400);
-        }$n = max(1, min(200, (int) $r->input('limit', 20)));
-        $items = DB::table('state_history')->where('user_id', $u->id)->where('scope', 'app_state')->orderByDesc('id')->limit($n)->get(['id', 'scope', 'payload', 'created_at'])->map(function ($x) {
-            $x->payload = json_decode($x->payload, true);
-
-            return $x;
-        });
-
-        return response()->json(['items' => $items]);
+        return response()->json([
+            'users_total' => User::count(),
+            'users_active' => User::where('is_active', 1)->count(),
+            'total_tenders' => CalculatorTender::count(),
+            'total_tender_rows' => (int) CalculatorTender::sum('rows_count'),
+            'total_net_amount' => round((float) CalculatorTender::sum('net'), 2),
+            'last_updates' => $last->map(fn (CalculatorTender $t) => ['username' => $t->editor?->displayName(), 'tender' => $t->name, 'created_at' => $t->updated_at?->toIso8601String()]),
+        ]);
     }
 
     public function importPdf(Request $r)

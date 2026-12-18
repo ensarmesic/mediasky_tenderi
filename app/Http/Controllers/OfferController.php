@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CalculatorTender;
 use App\Models\CompanyProfile;
 use App\Models\TenderAnalysis;
-use App\Models\User;
 use App\Services\Offers\OfferDocuments;
 use App\Services\Offers\OfferPricing;
 use App\Services\Offers\OfferValues;
@@ -12,7 +12,6 @@ use App\Services\TenderAi\TenderAnalysisSchema;
 use App\Services\Offers\TdAnnexes;
 use App\Models\TenderDocument;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Obrasci za ponudu: prilozi iz PDF-a TD, vrijednosti za upis u njih i obrazac za cijenu iz kalkulatora. */
@@ -37,14 +36,13 @@ class OfferController extends Controller
     {
         $analysis = $this->findAnalysis($id);
         $profile = CompanyProfile::current();
-        $pricing = $this->calculatorPricing($request, $analysis);
+        $pricing = $this->calculatorPricing($analysis);
 
         return response()->json([
             'missing_profile' => $profile->missingForForms(),
             'profile_labels' => array_intersect_key(CompanyProfile::FIELDS, array_flip($profile->missingForForms())),
             'calculator' => $pricing ? [
                 'tender_name' => $pricing['name'],
-                'owner' => $pricing['owner'],
                 'lots' => array_map(fn ($l) => ['lot' => $l['lot'], 'net' => $l['net']], $pricing['lots']),
                 'vat_rate' => $pricing['vat_rate'],
             ] : null,
@@ -189,7 +187,7 @@ class OfferController extends Controller
         $company = CompanyProfile::current()->values();
         $tender = $this->tenderContext($analysis);
         $pricing = null;
-        if ($request->boolean('calculator', true) && ($pricing = $this->calculatorPricing($request, $analysis))) {
+        if ($request->boolean('calculator', true) && ($pricing = $this->calculatorPricing($analysis))) {
             $pricing['payment_days'] = (int) $request->query('payment_days', $company['default_payment_days'] ?: 0);
             $pricing['in_vat_system'] = $company['in_vat_system'];
             if (!$pricing['lots']) {
@@ -267,54 +265,27 @@ class OfferController extends Controller
     }
 
     /**
-     * Cijene iz kalkulatora za ovu analizu: prvo vlastite, a ako ih korisnik nema, zadnje koje je unio neko od kolega
-     * ("owner" tada nosi njegovo ime). Cijene dvoje ljudi se nikad ne miješaju u istoj ponudi.
-     */
-    private function calculatorPricing(Request $request, TenderAnalysis $analysis): ?array
-    {
-        $userId = $this->user($request)->id;
-        $states = DB::table('app_state')->orderByDesc('updated_at')->get(['user_id', 'payload']);
-        $own = $states->firstWhere('user_id', $userId);
-        $mine = $own ? $this->pricingFromState($own->payload, $analysis, true) : null;
-        $priced = fn (?array $pricing) => $pricing && array_filter($pricing['lots'], fn ($lot) => $lot['net'] > 0);
-        if (!$priced($mine)) {
-            foreach ($states->where('user_id', '!=', $userId) as $state) {
-                $pricing = $this->pricingFromState($state->payload, $analysis, false);
-                if ($priced($pricing)) {
-                    $owner = User::find($state->user_id);
-
-                    return $pricing + ['owner' => $owner ? (trim((string) $owner->name) ?: $owner->username) : 'kolega'];
-                }
-            }
-        }
-
-        return $mine ? $mine + ['owner' => null] : null;
-    }
-
-    /**
-     * Svaki lot je zaseban tender u kalkulatoru; ovdje se slažu u spisak
+     * Cijene iz kalkulatora za ovu analizu. Svaki lot je zaseban tender u kalkulatoru; ovdje se slažu u spisak
      * lotova, ali se ne sabiraju. Ako je isti lot prebačen više puta, važi najnoviji tender.
      */
-    private function pricingFromState(string $payload, TenderAnalysis $analysis, bool $matchByName): ?array
+    private function calculatorPricing(TenderAnalysis $analysis): ?array
     {
-        $bundle = json_decode($payload, true) ?: [];
-        $tenders = array_filter(is_array($bundle['allTenders'] ?? null) ? $bundle['allTenders'] : [], fn ($t) => is_array($t['state'] ?? null));
-        $linked = array_values(array_filter($tenders, fn ($t) => (int) ($t['analysisId'] ?? 0) === $analysis->id));
-        // Stariji tenderi nemaju vezu s analizom, pa se vlastiti prepoznaju i po nazivu.
-        if (!$linked && $matchByName) {
-            $linked = array_slice(array_values(array_filter($tenders, fn ($t) => trim((string) ($t['state']['tenderName'] ?? '')) === trim($analysis->title))), 0, 1);
+        $linked = CalculatorTender::where('analysis_id', $analysis->id)->orderByDesc('id')->get();
+        // Stariji tenderi nemaju vezu s analizom, pa se prepoznaju po nazivu.
+        if ($linked->isEmpty()) {
+            $linked = CalculatorTender::whereNull('analysis_id')->where('name', trim($analysis->title))->orderByDesc('id')->limit(1)->get();
         }
-        if (!$linked) {
+        if ($linked->isEmpty()) {
             return null;
         }
 
         $byLot = [];
         foreach ($linked as $tender) {
-            $lot = trim((string) ($tender['lot'] ?? ''));
+            $lot = $tender->lot;
             if ($lot === '' || isset($byLot[$lot])) {
                 continue;
             }
-            $pricing = OfferPricing::fromTenderState($tender['state']);
+            $pricing = OfferPricing::fromTenderState($tender->state());
             $byLot[$lot] = [
                 'lot' => $lot,
                 'label' => 'Lot '.$lot,
@@ -325,7 +296,7 @@ class OfferController extends Controller
         }
         // Najnoviji tender bez lota znači da je predmjer prebačen kao cjelina.
         if (!$byLot) {
-            return OfferPricing::fromTenderState($linked[0]['state']);
+            return OfferPricing::fromTenderState($linked[0]->state());
         }
         ksort($byLot, SORT_NATURAL);
 

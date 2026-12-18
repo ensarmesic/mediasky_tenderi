@@ -76,16 +76,11 @@ let categoryReductionScenarios = [
 let nextCategoryReductionScenarioId = 3;
 let allTenders = [];
 let activeTenderId = null;
-let remoteSaveTimer = null;
-let remoteSaveQueue = Promise.resolve();
 let tenderListRenderPending = false;
 const collapsedCategories = new Set();
 let pendingImport = null;
-const STORAGE_KEY_BASE = "tender_kalkulator_state_v2_user";
-const LEGACY_STORAGE_KEY_BASE = "tender_kalkulator_state_v1_user";
+const STORAGE_KEY_BASE = "tender_kalkulator_v3_user";
 let STORAGE_KEY = `${STORAGE_KEY_BASE}__unknown`;
-let LEGACY_STORAGE_KEY = `${LEGACY_STORAGE_KEY_BASE}__unknown`;
-const API_STATE_URL = "/api/state";
 let printLayoutPrepared = false;
 const ALT_PRICE_FIELDS = ["altPrice1", "altPrice2", "altPrice3"];
 const ALT_SUMMARY_FIELDS = [
@@ -258,6 +253,8 @@ rowsBody.addEventListener("input", (event) => {
 });
 
 rowsBody.addEventListener("change", (event) => {
+  // Uklanjanje polja dok se crta tuđa izmjena nije korisnikova izmjena.
+  if (applyingRemote) return;
   const target = event.target;
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
 
@@ -344,6 +341,8 @@ if (reductionScenariosBody) {
   });
 
   reductionScenariosBody.addEventListener("change", (event) => {
+    // Uklanjanje polja dok se crta tuđa izmjena nije korisnikova izmjena.
+    if (applyingRemote) return;
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
     if (!target.matches('[data-action="scenario-rate"]')) return;
@@ -380,7 +379,7 @@ if (reductionScenariosBody) {
 if (addReductionScenarioBtn) {
   addReductionScenarioBtn.addEventListener("click", () => {
     reductionScenarios.push({
-      id: nextReductionScenarioId++,
+      id: uniqueId(),
       name: `Scenarij ${reductionScenarios.length + 1}`,
       rate: "0",
     });
@@ -433,7 +432,7 @@ if (categoryReductionScenariosBody) {
 if (addCategoryReductionScenarioBtn) {
   addCategoryReductionScenarioBtn.addEventListener("click", () => {
     categoryReductionScenarios.push({
-      id: nextCategoryReductionScenarioId++,
+      id: uniqueId(),
       name: `Kategorijski scenarij ${categoryReductionScenarios.length + 1}`,
       rates: {},
     });
@@ -458,9 +457,9 @@ if (newTenderBtn) {
 if (saveTenderBtn) {
   saveTenderBtn.addEventListener("click", () => {
     saveState();
-    if (typeof window.showToast === "function") {
-      window.showToast("Tender je sacuvan.", "success");
-    }
+    flushTenders().then((saved) => {
+      window.showToast?.(saved ? "Tender je sačuvan." : "Tender nije sačuvan. Pokušavam ponovo.", saved ? "success" : "error");
+    });
   });
 }
 
@@ -666,42 +665,11 @@ if (offerNumberInput) offerNumberInput.addEventListener("input", () => {
 
 async function bootstrap() {
   await configureStorageKeys();
-  const remote = await fetchRemoteState();
-  const localCurrent = parseBundle(safeLocalStorageGet(STORAGE_KEY));
-  const localLegacy = parseBundle(safeLocalStorageGet(LEGACY_STORAGE_KEY));
-  const localPreferred = localCurrent || localLegacy;
-
-  const remoteCount = bundleTenderCount(remote);
-  const localCount = bundleTenderCount(localPreferred);
-  const remoteRows = bundleTotalRows(remote);
-  const localRows = bundleTotalRows(localPreferred);
-
-  const shouldPreferLocal = !!localPreferred
-    && (
-      localCount > remoteCount
-      || (localCount === remoteCount && localRows > remoteRows)
-    );
-
-  if (shouldPreferLocal) {
-    safeLocalStorageSet(STORAGE_KEY, JSON.stringify(localPreferred));
-    await pushRemoteState({
-      ...localPreferred,
-      _allowEmptyOverwrite: bundleTotalRows(localPreferred) === 0,
-    });
-  } else if (remote && typeof remote === "object") {
-    safeLocalStorageSet(STORAGE_KEY, JSON.stringify(remote));
-  } else if (localPreferred) {
-    safeLocalStorageSet(STORAGE_KEY, JSON.stringify(localPreferred));
-  }
-
-  loadState();
   normalizeCalcTableStructure();
-  renderCategoryList();
-  renderTable();
+  await loadState();
   resizeAllDescriptions();
-  renderTendersList();
   syncPrintMeta();
-  saveStorageBundle();
+  startTenderSync();
 }
 
 function finishInitialLoad() {
@@ -713,6 +681,9 @@ function finishInitialLoad() {
 bootstrap()
   .catch((error) => {
     console.error("Početno učitavanje aplikacije nije uspjelo:", error);
+    if (error?.message !== "auth") {
+      setSaveStatus("error", "Tenderi nisu učitani. Provjerite vezu i osvježite stranicu (F5) prije rada.");
+    }
   })
   .finally(() => {
     finishInitialLoad();

@@ -40,7 +40,8 @@ class AccountApiTest extends TestCase
         TenderAnalysis::forceCreate(['user_id' => $user->id, 'title' => 'Vodovod', 'status' => 'completed', 'cost_usd' => 0.42]);
         TenderAnalysis::forceCreate(['user_id' => $user->id, 'title' => 'Putevi', 'status' => 'processing', 'cost_usd' => 0.08]);
         TenderAnalysis::forceCreate(['user_id' => $other->id, 'title' => 'Tuđa', 'status' => 'completed', 'cost_usd' => 5]);
-        DB::table('app_state')->insert(['user_id' => $user->id, 'payload' => json_encode(['allTenders' => [['id' => 'a'], ['id' => 'b']]])]);
+        $this->calculatorTender($user, ['id' => 'a', 'state' => ['tenderName' => 'A', 'rows' => []]]);
+        $this->calculatorTender($user, ['id' => 'b', 'state' => ['tenderName' => 'B', 'rows' => []]]);
         // Trošak se računa iz dnevnika AI potrošnje; zapis iz prošlog mjeseca ulazi samo u ukupno.
         DB::table('ai_usage_logs')->insert([
             ['user_id' => $user->id, 'task' => 'analysis', 'cost_usd' => 0.42, 'created_at' => now()],

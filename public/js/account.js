@@ -63,7 +63,7 @@
       stat(ICONS.file, "", "Moje analize", s.analyses_total, s.analyses_in_progress ? `${s.analyses_in_progress} u toku` : `${s.analyses_completed} ${plural(s.analyses_completed, "završena", "završene", "završenih")}`),
       stat(ICONS.sparkle, "is-amber", "AI trošak ovaj mjesec", usd(s.ai_cost_month), `ukupno ${usd(s.ai_cost_total)}`),
       stat(ICONS.chat, "", "Pitanja Claudeu", s.questions_total, "o mojim tenderima"),
-      stat(ICONS.calculator, "is-green", "Tenderi u kalkulatoru", s.calculator_tenders, "moje kalkulacije"),
+      stat(ICONS.calculator, "is-green", "Tenderi u kalkulatoru", s.calculator_tenders, "koje ste vi napravili"),
     ].join("");
   }
 
@@ -270,7 +270,7 @@
     ].join("");
     const rows = calc && Array.isArray(calc.last_updates) ? calc.last_updates : [];
     $("recentUpdatesBody").innerHTML = rows.length
-      ? rows.map((r) => `<tr><td>${escapeHtml(r.username || "—")}</td><td>${r.scope === "set" ? "Set tendera" : "Tender"}</td><td>${escapeHtml(formatDate(r.created_at, true))}</td></tr>`).join("")
+      ? rows.map((r) => `<tr><td>${escapeHtml(r.username || "—")}</td><td>${escapeHtml(r.tender || "Tender")}</td><td>${escapeHtml(formatDate(r.created_at, true))}</td></tr>`).join("")
       : '<tr><td colspan="3" class="tk-muted">Nema zabilježenih izmjena.</td></tr>';
     $("systemCard").hidden = false;
   }
@@ -297,7 +297,6 @@
             <button type="button" role="menuitem" data-act="rename">Uredi ime i e-mail</button>
             <button type="button" role="menuitem" data-act="password">Postavi novu lozinku</button>
             ${self ? "" : `<button type="button" role="menuitem" data-act="toggle">${u.is_active ? "Deaktiviraj nalog" : "Aktiviraj nalog"}</button>`}
-            <button type="button" role="menuitem" data-act="reset" class="is-danger">Obriši podatke kalkulatora</button>
           </div>
         </div></td>
       </tr>`;
@@ -456,10 +455,6 @@
         if (!activate && !(await confirmDialog({ title: "Deaktivirati nalog?", message: `${user.name || user.username} se više neće moći prijaviti. Podaci ostaju sačuvani i nalog se može ponovo aktivirati.`, confirmLabel: "Deaktiviraj", danger: true }))) return;
         await api("/api/admin/toggle-user-active", { method: "POST", json: { user_id: id, is_active: activate } });
         showToast(activate ? "Nalog je aktiviran." : "Nalog je deaktiviran.", "success");
-      } else if (act === "reset") {
-        if (!(await confirmDialog({ title: "Obrisati podatke kalkulatora?", message: `Brišu se svi tenderi i historija izmjena u kalkulatoru za ${user.name || user.username}. Analize tendera ostaju. Ovo se ne može poništiti.`, confirmLabel: "Obriši podatke", danger: true }))) return;
-        await api("/api/admin/reset-user-data", { method: "POST", json: { user_id: id } });
-        showToast("Podaci kalkulatora su obrisani.", "success");
       }
       await loadAdmin();
     } catch (error) {

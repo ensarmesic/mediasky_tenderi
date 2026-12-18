@@ -1096,7 +1096,6 @@
         <section class="tk-card tk-card-body tk-stack" style="gap:12px">
           <div class="tk-card-title">Cijene iz kalkulatora</div>
           ${calc ? `<div class="tk-small">Povezana kalkulacija: <b>${escapeHtml(calc.tender_name || "tender")}</b></div>
-            ${calc.owner ? `<div class="tk-alert tk-alert-warning">${ICONS.user}<div><strong>Cijene iz kalkulacije: ${escapeHtml(calc.owner)}</strong>Vi za ovaj tender nemate svoju kalkulaciju s cijenama, pa se u obrasce upisuju ove.</div></div>` : ""}
             <table class="tk-table">${calc.lots.length > 1 ? '<thead><tr><th>Lot</th><th class="tk-num">Cijena bez PDV-a</th><th class="tk-num">Popust (%)</th></tr></thead>' : ""}<tbody>${calc.lots.map((l) => `<tr><td>${l.lot ? `Lot ${escapeHtml(l.lot)}` : "Ukupno"}</td><td class="tk-num tk-strong">${Tk.formatMoney(l.net)}</td>${calc.lots.length > 1 ? `<td class="tk-num"><input data-lot-discount="${escapeHtml(l.lot)}" type="number" min="0" max="100" step="0.01" value="0" style="width:80px" aria-label="Popust za lot ${escapeHtml(l.lot)} (%)" /></td>` : ""}</tr>`).join("")}</tbody></table>
             ${calc.lots.length > 1 ? '<p class="tk-small tk-muted">Svaki lot je zasebna ponuda: iznosi se ne sabiraju, a u obrazac svakog lota ide samo njegova cijena.</p>' : ""}
             <div class="tk-form-row">

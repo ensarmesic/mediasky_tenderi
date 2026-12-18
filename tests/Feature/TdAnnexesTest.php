@@ -75,7 +75,11 @@ class TdAnnexesTest extends TestCase
             'rows' => [['category' => 'Radovi', 'unit' => 'm', 'qty' => '10', 'price' => $price]],
         ]];
         $fill = function (array $tenders, string $query = '') use ($user, $analysis) {
-            \Illuminate\Support\Facades\DB::table('app_state')->updateOrInsert(['user_id' => $user->id], ['payload' => json_encode(['allTenders' => $tenders])]);
+            \App\Models\CalculatorTender::query()->forceDelete();
+            // Najnoviji je prvi u spisku, pa se upisuje zadnji.
+            foreach (array_reverse($tenders) as $t) {
+                $this->calculatorTender($user, $t);
+            }
 
             return $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/fill-values{$query}")->assertOk()->json();
         };
@@ -117,7 +121,8 @@ class TdAnnexesTest extends TestCase
         $fill = function (string $price1, string $price2) use ($user, $analysis) {
             $row = fn ($lot, $price) => ['category' => "Lot {$lot} – Radovi", 'description' => 'x', 'unit' => 'm', 'qty' => '10', 'price' => $price];
             $state = ['tenderName' => 'Kanali', 'vatRate' => 17, 'categories' => [], 'rows' => [$row(1, $price1), $row(2, $price2)]];
-            \Illuminate\Support\Facades\DB::table('app_state')->updateOrInsert(['user_id' => $user->id], ['payload' => json_encode(['allTenders' => [['analysisId' => $analysis->id, 'state' => $state]]])]);
+            \App\Models\CalculatorTender::query()->forceDelete();
+            $this->calculatorTender($user, ['analysisId' => $analysis->id, 'state' => $state]);
 
             return $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/fill-values")->assertOk()->json();
         };

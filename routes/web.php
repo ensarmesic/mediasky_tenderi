@@ -1,18 +1,18 @@
 <?php
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\CalculatorController;
+use App\Http\Controllers\CalculatorTenderController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\OfferCheckController;
 use App\Http\Controllers\OfferController;
 use App\Http\Controllers\PageController;
-use App\Http\Controllers\SharedTenderController;
 use App\Http\Controllers\SpreadsheetController;
 use App\Http\Controllers\TenderAnalysisController;
 use Illuminate\Support\Facades\Route;
 
 // Brojčani ID-evi: najviše 18 cifara, da stanu u cijeli broj (veći vraćaju 404).
-foreach (['id', 'userId', 'documentId', 'draftId', 'checkId', 'fileId'] as $parameter) {
+foreach (['id', 'documentId', 'draftId', 'checkId', 'fileId'] as $parameter) {
     Route::pattern($parameter, '[0-9]{1,18}');
 }
 
@@ -35,8 +35,7 @@ Route::prefix('api')->controller(CalculatorController::class)->group(function ()
  Route::post('/login','login')->middleware('throttle:8,1'); Route::post('/logout','logout');
  Route::post('/change-password','changePassword'); Route::get('/users','users'); Route::post('/users','createUser');
  Route::get('/admin/dashboard','dashboard'); Route::post('/admin/change-user-password','adminChangePassword');
- Route::post('/admin/toggle-user-active','toggleUserActive'); Route::post('/admin/reset-user-data','resetUserData');
- Route::get('/state','state'); Route::put('/state','saveState'); Route::get('/state-history','stateHistory');
+ Route::post('/admin/toggle-user-active','toggleUserActive');
  Route::post('/import-pdf','importPdf'); Route::post('/import-xlsx','importXlsx');
 });
 
@@ -88,10 +87,15 @@ Route::prefix('api/company')->middleware('session.user')->controller(CompanyCont
     Route::delete('/references/{id}', 'destroyReference')->middleware('session.user:admin');
 });
 
-// Kalkulacije kolega: samo gledanje i kopiranje
-Route::prefix('api/shared-tenders')->middleware('session.user')->controller(SharedTenderController::class)->group(function () {
-    Route::get('/', 'index');
-    Route::get('/{userId}/{tenderId}', 'show')->where('tenderId', '[A-Za-z0-9_-]{1,80}');
+// Zajednički tenderi u kalkulatoru
+Route::pattern('uid', '[A-Za-z0-9_-]{1,80}');
+Route::prefix('api/calculator')->middleware('session.user')->controller(CalculatorTenderController::class)->group(function () {
+    Route::get('/sync', 'sync');
+    Route::get('/tenders', 'index');
+    Route::post('/tenders', 'store');
+    Route::get('/tenders/{uid}', 'show');
+    Route::put('/tenders/{uid}', 'update');
+    Route::delete('/tenders/{uid}', 'destroy');
 });
 
 // Obrasci za ponudu (Word)
