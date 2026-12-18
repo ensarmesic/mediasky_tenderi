@@ -1721,3 +1721,44 @@ body.tk-app .tk-fill-field input[type="text"]::placeholder { color: rgba(150,90,
 .tk-changes-more { margin-top: 10px; }
 .tk-changes-more summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--tk-brand); margin-bottom: 8px; }
 .tk-change.is-risk .tk-change-icon, .tk-change.is-requirement_changed .tk-change-icon, .tk-change.is-document_changed .tk-change-icon { background: var(--tk-warning-soft); color: var(--tk-warning); }
+
+/* ---------- Uputstvo ---------- */
+.tk-guide { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
+.tk-guide-side { position: sticky; top: calc(var(--tk-nav-h) + 16px); max-height: calc(100vh - var(--tk-nav-h) - 32px); overflow-y: auto; padding: 3px; }
+.tk-guide-side .tk-search { min-width: 0; margin-bottom: 10px; }
+.tk-guide-side nav a { display: block; padding: 7px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--tk-text-2); text-decoration: none; text-align: left; }
+.tk-guide-side nav a:hover { background: var(--tk-surface-3); }
+.tk-guide-side nav a.is-active { background: var(--tk-brand-soft); color: var(--tk-brand); }
+.tk-guide-side nav a[hidden], .tk-guide-body > section[hidden] { display: none; }
+.tk-guide-body { display: grid; gap: 18px; min-width: 0; }
+.tk-guide-body > section { scroll-margin-top: calc(var(--tk-nav-h) + 16px); min-width: 0; font-size: 15px; line-height: 1.65; color: var(--tk-text-2); }
+body.tk-app .tk-guide-body h2 { font-size: 20px; margin: 0 0 12px; color: var(--tk-text); }
+body.tk-app .tk-guide-body h3 { font-size: 16px; margin: 18px 0 6px; color: var(--tk-text); }
+body.tk-app .tk-guide-body p { margin: 0 0 12px; }
+body.tk-app .tk-guide-body > section > :last-child { margin-bottom: 0; }
+.tk-guide-body ul, .tk-guide-body ol { margin: 0 0 14px; padding-left: 22px; }
+.tk-guide-body li { margin-bottom: 7px; }
+.tk-guide-body b, .tk-guide-body strong { color: var(--tk-text); }
+.tk-guide-body section .tk-table-wrap { margin-bottom: 14px; }
+.tk-guide-body section .tk-table td { vertical-align: top; white-space: normal; }
+.tk-guide-steps { counter-reset: korak; list-style: none; padding: 0 !important; }
+.tk-guide-steps li { counter-increment: korak; position: relative; padding-left: 44px; margin-bottom: 14px !important; }
+.tk-guide-steps li::before { content: counter(korak); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--tk-brand-soft); color: var(--tk-brand); }
+.tk-guide-faq { margin: 0; }
+.tk-guide-faq dt { font-weight: 700; color: var(--tk-text); }
+.tk-guide-faq dd { margin: 2px 0 14px; }
+.tk-guide-check { list-style: none; padding: 0 !important; }
+.tk-guide-check li { position: relative; padding-left: 30px; }
+.tk-guide-check li::before { content: ""; position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border: 2px solid var(--tk-border-strong); border-radius: 4px; }
+@media (max-width: 900px) {
+  .tk-guide { grid-template-columns: minmax(0, 1fr); }
+  .tk-guide-side { position: static; max-height: none; }
+}
+@media print {
+  .tk-guide { display: block; }
+  .tk-guide-side, #guidePrint { display: none !important; }
+  .tk-guide-body { display: block; }
+  .tk-guide-body > section { border: 0; padding: 0 0 14px; break-inside: auto; }
+  .tk-guide-body h2, .tk-guide-faq dt { break-after: avoid; }
+  .tk-guide-body li, .tk-guide-body tr { break-inside: avoid; }
+}

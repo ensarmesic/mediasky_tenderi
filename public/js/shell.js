@@ -26,6 +26,7 @@
     calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/></svg>',
     alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
+    help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.3-2.8 4M12 17.5h.01"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
@@ -48,6 +49,7 @@
     { key: "calculator", href: "/kalkulator", label: "Kalkulator", icon: "calculator" },
     { key: "company", href: "/firma", label: "Firma", icon: "building" },
     { key: "account", href: "/nalog", label: "Nalog", icon: "user" },
+    { key: "guide", href: "/uputstvo", label: "Uputstvo", icon: "help" },
   ];
 
   /* ---------- Pomoćne funkcije ---------- */
@@ -368,7 +370,7 @@
         <span class="tk-nav-app">${escapeHtml(APP_NAME)}</span>
       </a>
       <nav class="tk-nav-links">
-        ${NAV_LINKS.map((l) => `<a class="tk-nav-link${l.key === page ? " is-active" : ""}" href="${l.href}"${l.key === page ? ' aria-current="page"' : ""}>${ICONS[l.icon]}<span>${l.label}</span></a>`).join("")}
+        ${NAV_LINKS.map((l) => `<a class="tk-nav-link${l.key === page ? " is-active" : ""}" href="${l.href}" title="${l.label}"${l.key === page ? ' aria-current="page"' : ""}>${ICONS[l.icon]}<span>${l.label}</span></a>`).join("")}
       </nav>
       <div class="tk-nav-actions">
         <button type="button" class="tk-icon-btn" id="tkThemeBtn"></button>
@@ -378,6 +380,11 @@
         </div>
         <button type="button" class="tk-icon-btn" id="tkLogoutBtn" title="Odjava" aria-label="Odjava">${ICONS.logout}</button>
       </div>`;
+
+    // Na telefonu stavke ne stanu sve odjednom, pa se aktivna dovede u vidljivi dio.
+    const links = host.querySelector(".tk-nav-links");
+    const active = links.querySelector(".is-active");
+    if (active) links.scrollLeft += active.getBoundingClientRect().right - links.getBoundingClientRect().right;
 
     applyTheme(storedTheme());
     document.getElementById("tkThemeBtn").addEventListener("click", () => {

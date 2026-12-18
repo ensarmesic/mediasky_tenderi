@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uputstvo | MediaSky Tenderi</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261218-3" />
+</head>
+<body class="tk-app" data-page="guide">
+  <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
+  <header id="tkNav"></header>
+
+  <main class="tk-page">
+    <div class="tk-page-header">
+      <div>
+        <span class="tk-eyebrow">Uputstvo</span>
+        <h1 class="tk-page-title">Kako se koristi aplikacija</h1>
+        <p class="tk-page-subtitle">Od ubacivanja tenderske dokumentacije do gotove ponude. Ako radite prvi put, pročitajte „Prvi tender korak po korak“, a ostalo koristite kad vam zatreba.</p>
+      </div>
+      <div class="tk-page-actions"><button type="button" class="tk-btn" id="guidePrint">Štampaj ili sačuvaj kao PDF</button></div>
+    </div>
+
+    <div class="tk-guide">
+      <aside class="tk-guide-side">
+        <div class="tk-search"><span id="guideSearchIcon"></span><input type="search" id="guideSearch" placeholder="Pretraži uputstvo…" aria-label="Pretraga uputstva" /></div>
+        <nav id="guideToc" aria-label="Sadržaj uputstva"></nav>
+      </aside>
+
+      <div class="tk-guide-body" id="guideBody">
+        <p class="tk-alert tk-alert-warning" id="guideEmpty" hidden>Nema rezultata. Pokušajte s drugom riječi, npr. „lot“, „popust“ ili „rok“.</p>
+
+        <section class="tk-card tk-card-body" id="pocetak" data-title="Prvi tender korak po korak">
+          <h2>Prvi tender korak po korak</h2>
+          <ol class="tk-guide-steps">
+            <li><strong>Upišite podatke firme.</strong> Na stranici <a href="/firma">Firma</a> popunite naziv, ID broj, žiro račun, kontakt i ovlašteno lice. Radi se jednom, a podaci se poslije sami upisuju u obrasce.</li>
+            <li><strong>Ubacite dokumentaciju.</strong> Na stranici <a href="/analize">Analiza tendera</a> dodajte PDF tenderske dokumentacije i kliknite <b>Analiziraj dokumentaciju</b>. Traje nekoliko minuta.</li>
+            <li><strong>Pregledajte rezultat.</strong> Prvo kartice <b>Rokovi</b> i <b>Rizici</b>, pa <b>Uslovi</b>. Tu vidite možete li i isplati li se učestvovati.</li>
+            <li><strong>Prikupite dokumente.</strong> U karticama <b>Uslovi</b> i <b>Dokumenti za ponudu</b> označavajte šta je spremno.</li>
+            <li><strong>Unesite cijene.</strong> Kliknite <b>Prebaci u kalkulator</b>, izaberite lotove koje nudite i upišite jedinične cijene.</li>
+            <li><strong>Popunite obrasce.</strong> U kartici <b>Obrasci za ponudu</b> kliknite <b>Popuni sve obrasce</b>, provjerite polja i preuzmite PDF.</li>
+            <li><strong>Provjerite gotovu ponudu.</strong> Odštampajte, potpišite, ovjerite, numerišite i uvežite. Skenirajte je i ubacite u karticu <b>Provjera ponude</b> prije predaje.</li>
+            <li><strong>Zabilježite ishod.</strong> Na kartici <b>Pregled</b> promijenite <b>Status tendera</b> u „Ponuda predata“, a kasnije u „Dobijeno“ ili „Nije dobijeno“.</li>
+          </ol>
+          <div class="tk-alert tk-alert-warning"><div><strong>Claude pomaže, ali ne odgovara za ponudu</strong>Uz svaki podatak piše izvor: dokument, stranica i tačka. Rokove, garanciju i razloge za odbacivanje uvijek provjerite u originalnoj dokumentaciji.</div></div>
+        </section>
+
+        <section class="tk-card tk-card-body" id="placa-se" data-title="Šta se plaća, a šta ne">
+          <h2>Šta se plaća, a šta ne</h2>
+          <p>Kad Claude čita dokumente ili piše tekst, troši se kredit firme. Sve ostalo je besplatno.</p>
+          <div class="tk-table-wrap"><table class="tk-table">
+            <thead><tr><th>Troši kredit</th><th>Besplatno</th></tr></thead>
+            <tbody>
+              <tr><td>Nova analiza i <b>Ponovi analizu</b></td><td>Pregled svih gotovih analiza</td></tr>
+              <tr><td><b>Dodaj izmjenu TD</b></td><td>Kalkulator, Excel i ispis</td></tr>
+              <tr><td><b>Provjera ponude</b> (skenirana ponuda)</td><td>Popunjavanje i preuzimanje obrazaca</td></tr>
+              <tr><td><b>Pitaj Claude</b> i <b>Procijeni učešće</b></td><td>Označavanje uslova, bilješke i zaduženja</td></tr>
+              <tr><td>Dopisi ugovornom organu i čitanje zapisnika o otvaranju</td><td>Podaci firme, arhiva dokumenata i reference</td></tr>
+            </tbody></table></div>
+          <p>Najskuplja je analiza. Za dokumentaciju od četrdesetak stranica trošak je oko pola dolara, a za veću s izmjenama i više. Trošak tendera piše na vrhu njegove stranice kao <b>AI trošak</b>. Kad se potroši mjesečni budžet, Claude funkcije staju do narednog mjeseca, a ostalo radi normalno.</p>
+        </section>
+
+        <section class="tk-card tk-card-body" id="analiza" data-title="Nova analiza">
+          <h2>Nova analiza</h2>
+          <ol>
+            <li>Otvorite <a href="/analize">Analiza tendera</a> i prevucite dokumente u okvir ili ih odaberite.</li>
+            <li>Dodajte sve odjednom: tendersku dokumentaciju, predmjer, nacrt ugovora i već objavljene izmjene.</li>
+            <li>Naziv nije obavezan, aplikacija ga sama uzme iz dokumentacije.</li>
+            <li>Kliknite <b>Analiziraj dokumentaciju</b>. Stranicu možete zatvoriti, analiza se nastavlja.</li>
+          </ol>
+          <ul>
+            <li><b>Formati:</b> PDF, Word (.docx), Excel (.xlsx), TXT i CSV. Stari .doc i .xls prvo sačuvajte u novom formatu.</li>
+            <li><b>Ograničenja:</b> do 20 dokumenata, najviše 50 MB po dokumentu i 150 MB ukupno.</li>
+            <li><b>PDF je najbolji izbor</b>, jer se samo iz njega izdvajaju i popunjavaju obrasci. Original s portala je bolji od skeniranog.</li>
+          </ul>
+          <p>Svoje analize vidite vi, kolege koje ste zadužili i administrator.</p>
+        </section>
+
+        <section class="tk-card tk-card-body" id="kartice" data-title="Šta je na kojoj kartici">
+          <h2>Šta je na kojoj kartici</h2>
+          <div class="tk-table-wrap"><table class="tk-table">
+            <thead><tr><th style="width:190px">Kartica</th><th>Šta sadrži</th></tr></thead>
+            <tbody>
+              <tr><td><b>Pregled</b></td><td>Sažetak, osnovni podaci, lotovi, garancije, kriteriji, procjena učešća, status tendera i spremnost ponude.</td></tr>
+              <tr><td><b>Uslovi</b></td><td>Šta morate ispuniti i kojim dokazom. „Uz ponudu“ prilažete odmah, „Nakon izbora“ samo ako dobijete posao.</td></tr>
+              <tr><td><b>Dokumenti za ponudu</b></td><td>Spisak papira: oblik (original ili ovjerena kopija), ko ga izdaje i koliko smije biti star.</td></tr>
+              <tr><td><b>Rokovi</b></td><td>Pojašnjenja, predaja i otvaranje ponuda, žalba, važenje ponude i rok izvođenja.</td></tr>
+              <tr><td><b>Stavke</b></td><td>Predmjer radova. Odavde stavke idu u kalkulator.</td></tr>
+              <tr><td><b>Obrasci za ponudu</b></td><td>Prilozi iz dokumentacije koje popunjavate i preuzimate.</td></tr>
+              <tr><td><b>Provjera ponude</b></td><td>Kontrola skenirane ponude prije predaje.</td></tr>
+              <tr><td><b>Rizici</b></td><td>Zamke, moguće greške u količinama, pitanja za ugovorni organ, napomene i dopisi.</td></tr>
+              <tr><td><b>Pitaj Claude</b></td><td>Pitanja o ovom tenderu, s odgovorom i izvorom.</td></tr>
+              <tr><td><b>Otvaranje ponuda</b></td><td>Zapisnik o otvaranju: ponuđači, cijene i vaše mjesto.</td></tr>
+              <tr><td><b>Izvori</b></td><td>Ubačeni dokumenti i potrošnja.</td></tr>
+            </tbody></table></div>
+          <h3>Automatska provjera količina</h3>
+          <p>Poslije analize aplikacija sama poredi količine s obrascem za cijenu u PDF-u. Nalaz je u kartici <b>Rizici</b>, pod „Napomene o dokumentaciji“. Ako piše <b>PROVJERITI</b>, navedene stavke pogledajte u originalu prije unosa cijena. Ako napomene nema, PDF se nije mogao pouzdano pročitati, pa količine pregledajte sami.</p>
+        </section>
+
+        <section class="tk-card tk-card-body" id="checklista" data-title="Praćenje pripreme i zaduženja">
+          <h2>Praćenje pripreme i zaduženja</h2>
+          <ul>
+            <li><b>Označite</b> uslov ili dokument kvačicom kad je spreman. Napredak se vidi na kartici Pregled, pod „Spremnost ponude“.</li>
+            <li><b>Bilješka</b> služi za dogovore, npr. „uvjerenje naručeno, stiže u petak“.</li>
+            <li><b>Zaduži</b> dodjeljuje stavku kolegi, uz rok. Kolega tada dobija pristup toj analizi.</li>
+            <li>Oznaka <b>U arhivi</b> znači da odgovarajući dokument već imate na stranici Firma. Provjerite mu datum.</li>
+          </ul>
+        </section>
+
+        <section class="tk-card tk-card-body" id="izmjene" data-title="Izmjena tenderske dokumentacije">
+          <h2>Izmjena tenderske dokumentacije</h2>
+          <p>Kad ugovorni organ objavi izmjenu, nemojte praviti novu analizu.</p>
+          <ol>
+            <li>Otvorite postojeću analizu i kliknite <b>Dodaj izmjenu TD</b>.</li>
+            <li>Ubacite samo novi dokument i kliknite <b>Obradi izmjenu</b>.</li>
+            <li>Na kartici Pregled pogledajte „Izmjene tenderske dokumentacije“: novi rokovi, količine prije i poslije, novi uslovi.</li>
+          </ol>
+          <ul>
+            <li>Vaše oznake i bilješke ostaju. Označena stavka koju je izmjena promijenila vraća se na neoznačeno, uz napomenu „provjeriti ponovo“.</li>
+            <li>Stari obrazac dobija oznaku <b>Van snage</b> i ne ulazi u zajednički PDF. Ponudu dajte samo na novom.</li>
+            <li>Ako je promijenjen predmjer, stavke ponovo prebacite u kalkulator. Nastaje novi tender, a cijene iz starog prepišite.</li>
+            <li>Novi rok za ponude uvijek provjerite i sami.</li>
+          </ul>
+        </section>
+
+        <section class="tk-card tk-card-body" id="lotovi" data-title="Lotovi">
+          <h2>Lotovi</h2>
+          <p>Svaki lot je zasebna ponuda i lotovi se ne sabiraju.</p>
+          <ol>
+            <li>Kliknite <b>Prebaci u kalkulator</b>.</li>
+            <li>Na pitanje „Koje lotove nudite?“ ostavite označene samo one koje nudite.</li>
+            <li>Svaki izabrani lot postaje poseban tender, sa svojim popustom, PDV-om i ukupnom cijenom.</li>
+          </ol>
+          <p>U obrascima svaki lot dobija samo svoju cijenu. Lot koji niste prebacili ima oznaku <b>Ne nudi se</b>. Prije predaje provjerite u dokumentaciji smije li se nuditi samo dio lotova.</p>
+        </section>
+
+        <section class="tk-card tk-card-body" id="kalkulator" data-title="Kalkulator">
+          <h2>Kalkulator</h2>
+          <ul>
+            <li><b>Više tendera:</b> pod „Tenderi“ ih otvarate, kopirate i brišete. Brisanje je trajno.</li>
+            <li><b>Cijene:</b> upišite jediničnu cijenu, iznos se računa sam. Decimale pišite zarezom ili tačkom, a iznosi se zaokružuju na dvije decimale.</li>
+            <li><b>Čuvanje je automatsko.</b> Sačekajte poruku „Sve izmjene su sačuvane“ prije zatvaranja stranice.</li>
+            <li><b>Uvoz PDF / Excel:</b> predmjer možete uvesti i bez analize. Prije uvoza pregledajte stavke.</li>
+            <li><b>Cijene iz historije:</b> predlaže cijene koje ste ranije unijeli za slične stavke. Provjerite jesu li još aktuelne.</li>
+            <li><b>Cijene 1–3:</b> dodatne kolone, npr. za poređenje ponuda dobavljača. Uključite ih kad zatrebaju.</li>
+            <li><b>Različite cijene po umanjenju:</b> računa ukupnu cijenu za razne popuste, na cijelu ponudu ili po kategorijama.</li>
+            <li><b>Samo nepotpune</b> (pod „Prikaz“): brzo nađete stavke kojima nešto nedostaje.</li>
+            <li><b>Izvoz Excel, Obrazac za cijenu i Ispis:</b> gotova specifikacija za dalju upotrebu.</li>
+          </ul>
+          <div class="tk-alert tk-alert-warning"><div><strong>Radite u jednom prozoru</strong>Ako isti nalog ima kalkulator otvoren na dva mjesta, ostaje ono što je zadnje sačuvano. Kad se vratite na stranicu otvorenu od ranije, prvo je osvježite (F5).</div></div>
+        </section>
+
+        <section class="tk-card tk-card-body" id="obrasci" data-title="Popunjavanje obrazaca">
+          <h2>Popunjavanje obrazaca</h2>
+          <ol>
+            <li>Otvorite karticu <b>Obrasci za ponudu</b>. Prilozi su izdvojeni iz originalnog PDF-a.</li>
+            <li>Upišite popust i rok plaćanja, ako ih nudite. Kod lotova svaki ima svoj popust.</li>
+            <li>Kliknite <b>Popuni sve obrasce</b> ili <b>Popuni</b> pored jednog priloga.</li>
+            <li>Pregledajte svaku stranicu. Kliknite u polje da ga ispravite, prevucite ga da ga pomjerite ili kliknite na prazno mjesto da dodate tekst.</li>
+            <li>Kliknite <b>Preuzmi popunjen PDF</b>. Ako prozor zatvorite bez preuzimanja, izmjene se gube.</li>
+          </ol>
+          <ul>
+            <li>Polja koja ostanu prazna popunite ručno. Najčešće nedostaje podatak na stranici Firma.</li>
+            <li>Iznosi su prazni dok u kalkulatoru nema cijena.</li>
+            <li>Upisuju se zbirovi i rekapitulacija. <b>Cijene po pojedinačnim stavkama</b> u obrazac unesite sami, jer se nepotpun obrazac najčešće odbacuje.</li>
+            <li>Potpise, pečate i ovjere radite na papiru. Garanciju izdaje banka.</li>
+          </ul>
+        </section>
+
+        <section class="tk-card tk-card-body" id="provjera" data-title="Provjera skenirane ponude">
+          <h2>Provjera skenirane ponude</h2>
+          <p>Zadnja kontrola prije predaje, dok se greška još može ispraviti.</p>
+          <ol>
+            <li>Skenirajte cijelu potpisanu i numerisanu ponudu u PDF, redom kako je uvezana.</li>
+            <li>U kartici <b>Provjera ponude</b> dodajte PDF i kliknite <b>Pokreni provjeru</b>.</li>
+            <li>Ispravite šta piše pod „Šta treba ispraviti“, počevši od kritičnih problema.</li>
+          </ol>
+          <p>Provjeravaju se brojevi stranica, parafi, potpisi, pečati, ovjere, dokumenti koji nedostaju, garancija, starost uvjerenja i slaganje cijena. Može se dodati do 10 PDF-ova, najviše 100 MB po dokumentu, 200 MB i 600 stranica ukupno.</p>
+          <p>Skenirajte jasno i u boji, da se vide pečati i plavi potpisi. Uvez i izgled koverte provjerite sami.</p>
+        </section>
+
+        <section class="tk-card tk-card-body" id="claude" data-title="Pitanja, procjena učešća i dopisi">
+          <h2>Pitanja, procjena učešća i dopisi</h2>
+          <ul>
+            <li><b>Pitaj Claude:</b> postavite konkretno pitanje, npr. „Da li potvrda o referenci može biti kopija?“. Jedno pitanje po poruci daje bolji odgovor.</li>
+            <li><b>Procijeni učešće</b> (kartica Pregled): poredi uslove s podacima, dokumentima i referencama firme. Korisno je tek kad je stranica Firma popunjena.</li>
+            <li><b>Dopisi ugovornom organu</b> (kartica Rizici): nacrt zahtjeva za pojašnjenje ili žalbe. Uredite ga i preuzmite kao Word. Žalbu prije slanja neka pregleda pravnik.</li>
+          </ul>
+          <p>Zahtjev za pojašnjenje šalje se najkasnije deset dana prije roka za ponude, putem portala javnih nabavki.</p>
+        </section>
+
+        <section class="tk-card tk-card-body" id="otvaranje" data-title="Nakon predaje ponude">
+          <h2>Nakon predaje ponude</h2>
+          <ol>
+            <li>Na kartici Pregled postavite <b>Status tendera</b> na „Ponuda predata“ i upišite vrijednost ponude.</li>
+            <li>Kad dobijete zapisnik o otvaranju, ubacite ga u karticu <b>Otvaranje ponuda</b>. Vidite sve cijene, svoje mjesto i razliku do najniže.</li>
+            <li>Na kraju postavite „Dobijeno“ ili „Nije dobijeno“. Dobijen tender se dodaje u reference firme, a datume i potvrdu dopunite nakon izvođenja.</li>
+          </ol>
+        </section>
+
+        <section class="tk-card tk-card-body" id="firma" data-title="Stranica Firma">
+          <h2>Stranica Firma</h2>
+          <ul>
+            <li><b>Podaci firme:</b> koriste se u svim obrascima. Kad se nešto promijeni, ispravite odmah.</li>
+            <li><b>Dokumenti:</b> arhiva uvjerenja, certifikata i rješenja, do 20 MB po fajlu. Upišite datum izdavanja da aplikacija prati kad ističu.</li>
+            <li><b>Reference:</b> izvršeni ugovori s vrijednošću, datumom i potvrdom. Označite da li vrijednost uključuje PDV, jer to često odlučuje.</li>
+          </ul>
+        </section>
+
+        <section class="tk-card tk-card-body" id="nalog" data-title="Nalog i podsjetnici">
+          <h2>Nalog i podsjetnici</h2>
+          <ul>
+            <li><b>Promijeni lozinku</b> odmah nakon prve prijave. Neka ima najmanje 8 znakova i nemojte je dijeliti.</li>
+            <li><b>Kalendar:</b> „Prikaži moj link za kalendar“ daje lični link za Google ili Outlook, pa vam se rokovi sami pojavljuju. Ko ima link, vidi vaše rokove.</li>
+            <li><b>Podsjetnici e-mailom</b> stižu ujutro kad ima rokova, ako je administrator uključio slanje e-maila.</li>
+          </ul>
+        </section>
+
+        <section class="tk-card tk-card-body" id="admin" data-title="Za administratora">
+          <h2>Za administratora</h2>
+          <p>Ovo se vidi samo na nalogu administratora, na stranici <a href="/nalog">Nalog</a>.</p>
+          <ul>
+            <li><b>Dodaj korisnika:</b> svakome napravite poseban nalog. Administrator vidi sve analize i troškove, pa to pravo dajte samo kome treba.</li>
+            <li><b>Kolega je otišao:</b> u spisku korisnika izaberite <b>Deaktiviraj nalog</b>. Njegovi podaci ostaju.</li>
+            <li><b>Zaboravljena lozinka:</b> postavite novu u spisku korisnika i javite mu je lično.</li>
+            <li><b>Backup:</b> baza se čuva svaku noć. Povremeno preuzmite kopiju na drugi računar, i bazu i onu s dokumentima.</li>
+            <li><b>AI potrošnja:</b> vidite ukupan trošak i trošak po korisniku.</li>
+          </ul>
+        </section>
+
+        <section class="tk-card tk-card-body" id="problemi" data-title="Kad nešto ne radi">
+          <h2>Kad nešto ne radi</h2>
+          <dl class="tk-guide-faq">
+            <dt>Analiza dugo stoji „u redu čekanja“</dt>
+            <dd>Obično počne za manje od minute. Ako čeka duže od deset minuta, javite administratoru. Nemojte je pokretati ponovo, da se ne plati dvaput.</dd>
+            <dt>Analiza nije uspjela</dt>
+            <dd>Pročitajte poruku. Najčešće je PDF zaštićen lozinkom, nema kredita ili je dokumentacija prevelika. Tada uklonite nebitne priloge, pa pokušajte ponovo.</dd>
+            <dt>Nema obrazaca u kartici Obrasci za ponudu</dt>
+            <dd>Dokumentacija nije u PDF-u, skenirana je ili stranice nemaju naslov „Prilog“ ili „Aneks“. Obrasce tada uzmite iz originala.</dd>
+            <dt>Iznosi u obrascu su prazni ili pogrešni</dt>
+            <dd>Unesite cijene u tender koji je prebačen iz te analize. Ako ste isti lot prebacivali više puta, koristi se najnoviji.</dd>
+            <dt>Stranica izgleda čudno nakon nove verzije</dt>
+            <dd>Pritisnite Ctrl + F5.</dd>
+            <dt>Prijava ne prolazi</dt>
+            <dd>Nakon više pogrešnih pokušaja sačekajte minutu. Ako ste zaboravili lozinku, novu postavlja administrator.</dd>
+          </dl>
+        </section>
+
+        <section class="tk-card tk-card-body" id="predaja" data-title="Lista prije predaje">
+          <h2>Lista prije predaje</h2>
+          <ul class="tk-guide-check">
+            <li>Rok i mjesto predaje provjereni u dokumentaciji i svim izmjenama</li>
+            <li>Cijene su na važećem obrascu i popunjena je svaka stavka</li>
+            <li>Iznosi brojem i slovima su isti, kao i cijena u oba obrasca</li>
+            <li>Izjave su ovjerene i nisu starije nego što je dozvoljeno</li>
+            <li>Garancija ima tačan iznos, rok i tekst, i nije bušena</li>
+            <li>Nacrt ugovora je potpisan, ako se traži</li>
+            <li>Sve stranice su numerisane, a ponuda čvrsto uvezana</li>
+            <li>Popis dokumenata odgovara sadržaju</li>
+            <li>Na koverti su svi propisani podaci i „NE OTVARAJ“</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/shell.js?v=20261218-1"></script>
+  <script src="/js/guide.js?v=20261218-1"></script>
+</body>
+</html>

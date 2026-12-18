@@ -62,6 +62,11 @@ class PageController extends Controller
         return $this->protectedPage($request, 'company.html');
     }
 
+    public function guide(Request $request)
+    {
+        return $this->protectedPage($request, 'guide.html');
+    }
+
     public function account(Request $request)
     {
         return $this->protectedPage($request, 'account.html');

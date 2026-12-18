@@ -20,6 +20,7 @@ Route::get('/kalkulator', [PageController::class, 'calculator']);
 Route::get('/index.html', [PageController::class, 'calculator']);
 Route::get('/nalog', [PageController::class, 'account']);
 Route::get('/firma', [PageController::class, 'company']);
+Route::get('/uputstvo', [PageController::class, 'guide']);
 Route::get('/account.html', [PageController::class, 'account']);
 
 // Kalkulator, prijava i administracija
