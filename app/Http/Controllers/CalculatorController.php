@@ -121,7 +121,13 @@ return response()->json(['items' => User::orderBy('id')->get(['id', 'username', 
             return response()->json(['error' => 'max_users_reached', 'max_users' => self::MAX_USERS], 400);
         }if (User::where('username', $name)->exists()) {
             return response()->json(['error' => 'username_exists'], 400);
-        }User::create(['name' => mb_substr(trim((string) ($d['name'] ?? '')) ?: $name, 0, 120), 'username' => $name, 'email' => $name.'@localhost.invalid', 'password' => $pass, 'is_admin' => (bool) ($d['is_admin'] ?? false), 'is_active' => true]);
+        }
+        $email = trim((string) ($d['notify_email'] ?? ''));
+        if ($email !== '' && (strlen($email) > 190 || ! filter_var($email, FILTER_VALIDATE_EMAIL))) {
+            return response()->json(['error' => 'invalid_email'], 400);
+        }
+        $user = User::create(['name' => mb_substr(trim((string) ($d['name'] ?? '')) ?: $name, 0, 120), 'username' => $name, 'email' => $name.'@localhost.invalid', 'password' => $pass, 'is_admin' => (bool) ($d['is_admin'] ?? false), 'is_active' => true]);
+        $user->forceFill(['notify_email' => $email ?: null])->save();
 
         return response()->json(['ok' => true]);
     }

@@ -110,6 +110,24 @@ class AccountApiTest extends TestCase
         $this->withSession(['user_id' => $admin->id])->putJson("/api/account/users/{$user->id}", ['is_admin' => false])->assertStatus(401);
     }
 
+    public function test_admin_sets_email_for_user_reminders(): void
+    {
+        $admin = $this->user('admin', true);
+        $user = $this->user('ana');
+        $this->withSession(['user_id' => $admin->id]);
+
+        $this->putJson("/api/account/users/{$user->id}", ['notify_email' => 'ana@firma.ba'])->assertOk()->assertJsonPath('user.notify_email', 'ana@firma.ba');
+        $this->putJson("/api/account/users/{$user->id}", ['notify_email' => 'nije-mail'])->assertStatus(422);
+        // Izmjena imena ili uloge ne dira e-mail, a prazna vrijednost ga briše.
+        $this->putJson("/api/account/users/{$user->id}", ['name' => 'Ana Anić'])->assertOk()->assertJsonPath('user.notify_email', 'ana@firma.ba');
+        $this->putJson("/api/account/users/{$user->id}", ['notify_email' => null])->assertOk()->assertJsonPath('user.notify_email', null);
+
+        $new = ['username' => 'mujo', 'password' => 'dugacka-lozinka'];
+        $this->postJson('/api/users', $new + ['notify_email' => 'nije-mail'])->assertStatus(400)->assertJsonPath('error', 'invalid_email');
+        $this->postJson('/api/users', $new + ['notify_email' => 'mujo@firma.ba'])->assertOk();
+        $this->assertDatabaseHas('users', ['username' => 'mujo', 'notify_email' => 'mujo@firma.ba']);
+    }
+
     public function test_admin_can_create_user_with_full_name(): void
     {
         $admin = $this->user('admin', true);

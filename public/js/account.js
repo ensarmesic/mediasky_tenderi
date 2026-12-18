@@ -284,7 +284,7 @@
     $("usersBody").innerHTML = users.map((u) => {
       const self = u.id === me.user.id;
       return `<tr data-id="${u.id}" class="${u.is_active ? "" : "is-inactive"}">
-        <td><div class="tk-user-cell"><span class="tk-avatar">${escapeHtml(initials(u.name || u.username))}</span><span><strong>${escapeHtml(u.name || u.username)}</strong>${self ? ' <span class="tk-badge no-dot">vi</span>' : ""}<span class="tk-small tk-muted" style="display:block">@${escapeHtml(u.username)}</span></span></div></td>
+        <td><div class="tk-user-cell"><span class="tk-avatar">${escapeHtml(initials(u.name || u.username))}</span><span><strong>${escapeHtml(u.name || u.username)}</strong>${self ? ' <span class="tk-badge no-dot">vi</span>' : ""}<span class="tk-small tk-muted" style="display:block">@${escapeHtml(u.username)}</span><span class="tk-small tk-muted" style="display:block">${u.notify_email ? escapeHtml(u.notify_email) + (u.reminders_enabled ? "" : " (podsjetnici isključeni)") : "bez e-maila"}</span></span></div></td>
         <td><select class="tk-role-select" data-act="role" aria-label="Uloga za ${escapeHtml(u.username)}"${self ? " disabled title=\"Svoju ulogu ne možete mijenjati\"" : ""}>
           <option value="0"${u.is_admin ? "" : " selected"}>Korisnik</option><option value="1"${u.is_admin ? " selected" : ""}>Administrator</option></select></td>
         <td>${u.is_active ? '<span class="tk-badge tk-badge-success">Aktivan</span>' : '<span class="tk-badge tk-badge-danger">Neaktivan</span>'}</td>
@@ -294,7 +294,7 @@
         <td class="tk-num"><div class="tk-menu">
           <button type="button" class="tk-icon-btn" data-act="menu" aria-haspopup="true" aria-expanded="false" aria-label="Akcije za ${escapeHtml(u.username)}">${DOTS}</button>
           <div class="tk-menu-list" role="menu" hidden>
-            <button type="button" role="menuitem" data-act="rename">Uredi ime</button>
+            <button type="button" role="menuitem" data-act="rename">Uredi ime i e-mail</button>
             <button type="button" role="menuitem" data-act="password">Postavi novu lozinku</button>
             ${self ? "" : `<button type="button" role="menuitem" data-act="toggle">${u.is_active ? "Deaktiviraj nalog" : "Aktiviraj nalog"}</button>`}
             <button type="button" role="menuitem" data-act="reset" class="is-danger">Obriši podatke kalkulatora</button>
@@ -366,6 +366,8 @@
 
   const passwordRule = (value) => (value.length < 8 ? "Lozinka mora imati najmanje 8 znakova (preporuka: 12 ili više)." : null);
 
+  const emailRule = (value) => (value && !$("userDialogForm").querySelector('[type="email"]').checkValidity() ? "E-mail adresa nije ispravna." : null);
+
   $("addUserBtn").addEventListener("click", async () => {
     const values = await formDialog({
       title: "Novi korisnik",
@@ -373,10 +375,11 @@
       fields: [
         { name: "name", label: "Ime i prezime", attrs: 'maxlength="120" autocomplete="off"' },
         { name: "username", label: "Korisničko ime", hint: "3–32 znaka: slova, brojevi, tačka, crtica i donja crta.", attrs: 'maxlength="32" autocomplete="off"' },
+        { name: "notify_email", label: "E-mail za podsjetnike (nije obavezno)", type: "email", attrs: 'maxlength="190" autocomplete="off"' },
         { name: "password", label: "Početna lozinka", type: "password", attrs: 'autocomplete="new-password"' },
         { name: "is_admin", label: "Administrator (upravlja korisnicima i firmom)", type: "checkbox" },
       ],
-      validate: (v) => (!/^[A-Za-z0-9_.-]{3,32}$/.test(v.username) ? "Korisničko ime: 3–32 znaka (slova, brojevi, ., -, _)." : passwordRule(v.password)),
+      validate: (v) => (!/^[A-Za-z0-9_.-]{3,32}$/.test(v.username) ? "Korisničko ime: 3–32 znaka (slova, brojevi, ., -, _)." : emailRule(v.notify_email) || passwordRule(v.password)),
     });
     if (!values) return;
     try {
@@ -384,7 +387,7 @@
       showToast(`Korisnik ${values.username} je dodan.`, "success");
       await loadAdmin();
     } catch (error) {
-      const messages = { username_exists: "Korisničko ime već postoji.", invalid_username_format: "Korisničko ime nije ispravno.", max_users_reached: "Dostignut je maksimalan broj korisnika.", password_too_short: "Lozinka je prekratka." };
+      const messages = { username_exists: "Korisničko ime već postoji.", invalid_username_format: "Korisničko ime nije ispravno.", max_users_reached: "Dostignut je maksimalan broj korisnika.", password_too_short: "Lozinka je prekratka.", invalid_email: "E-mail adresa nije ispravna." };
       showToast(messages[error.code] || error.message, "error");
     }
   });
@@ -428,14 +431,16 @@
     try {
       if (act === "rename") {
         const v = await formDialog({
-          title: `Ime korisnika @${user.username}`,
+          title: `Ime i e-mail korisnika @${user.username}`,
           submit: "Sačuvaj",
-          fields: [{ name: "name", label: "Ime i prezime", value: user.name, attrs: 'maxlength="120"' }],
-          validate: (x) => (x.name ? null : "Upišite ime i prezime."),
+          fields: [{ name: "name", label: "Ime i prezime", value: user.name, attrs: 'maxlength="120"' },
+            { name: "notify_email", label: "E-mail za podsjetnike", type: "email", value: user.notify_email, attrs: 'maxlength="190" autocomplete="off"', hint: "Na ovu adresu stižu podsjetnici za rokove. Ostavite prazno ako ne treba." }],
+          validate: (x) => (user.name && !x.name ? "Upišite ime i prezime." : emailRule(x.notify_email)),
         });
         if (!v) return;
-        await api(`/api/account/users/${id}`, { method: "PUT", json: { name: v.name } });
-        showToast("Ime je sačuvano.", "success");
+        await api(`/api/account/users/${id}`, { method: "PUT", json: { ...(v.name ? { name: v.name } : {}), notify_email: v.notify_email || null } });
+        if (id === me.user.id) $("notifyEmail").value = v.notify_email;
+        showToast("Podaci korisnika su sačuvani.", "success");
       } else if (act === "password") {
         const v = await formDialog({
           title: `Nova lozinka za @${user.username}`,

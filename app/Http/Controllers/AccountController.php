@@ -24,10 +24,7 @@ class AccountController extends Controller
         $mine = TenderAnalysis::where('user_id', $user->id);
 
         return response()->json([
-            'user' => $this->userArray($user) + [
-                'notify_email' => $user->notify_email,
-                'reminders_enabled' => (bool) $user->reminders_enabled,
-            ],
+            'user' => $this->userArray($user),
             'stats' => [
                 'analyses_total' => (clone $mine)->count(),
                 'analyses_completed' => (clone $mine)->where('status', TenderAnalysis::STATUS_COMPLETED)->count(),
@@ -163,7 +160,8 @@ class AccountController extends Controller
         $data = Validator::make($request->all(), [
             'name' => 'sometimes|required|string|max:120',
             'is_admin' => 'sometimes|boolean',
-        ])->validate();
+            'notify_email' => 'sometimes|nullable|email:filter|max:190',
+        ], ['notify_email.*' => 'E-mail adresa nije ispravna.'])->validate();
         /** @var User $admin */
         $admin = $request->attributes->get('user');
         $user = User::findOrFail($id);
@@ -180,7 +178,12 @@ class AccountController extends Controller
         $user->forceFill(array_filter([
             'name' => isset($data['name']) ? trim($data['name']) : null,
             'is_admin' => $data['is_admin'] ?? null,
-        ], fn ($v) => $v !== null))->save();
+        ], fn ($v) => $v !== null));
+        // Prazna vrijednost je namjerna: korisnik više ne dobija podsjetnike.
+        if (array_key_exists('notify_email', $data)) {
+            $user->forceFill(['notify_email' => $data['notify_email'] ?: null]);
+        }
+        $user->save();
 
         return response()->json(['ok' => true, 'user' => $this->userArray($user->fresh()) + ['is_active' => (bool) $user->is_active]]);
     }
@@ -224,6 +227,8 @@ class AccountController extends Controller
             // Stari nalozi imaju ime jednako korisničkom imenu: tada ime nije upisano.
             'name' => $name !== '' && $name !== $user->username ? $name : '',
             'is_admin' => (bool) $user->is_admin,
+            'notify_email' => $user->notify_email,
+            'reminders_enabled' => (bool) $user->reminders_enabled,
             'created_at' => $user->created_at?->toIso8601String(),
             'last_login_at' => $user->last_login_at?->toIso8601String(),
             'previous_login_at' => $user->previous_login_at?->toIso8601String(),
