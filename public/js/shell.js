@@ -256,7 +256,9 @@
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const fallback = response.status === 413 ? "Dokumenti su preveliki za slanje." : response.status === 429 ? "Previše zahtjeva. Sačekajte trenutak." : "Došlo je do greške. Pokušajte ponovo.";
-      throw new ApiError(data.message || fallback, response.status, data.error || "error");
+      // Poruke samog Laravela (bez polja error) za 429 i 5xx su na engleskom, pa se prikazuje naša.
+      const message = !data.error && (response.status === 429 || response.status >= 500) ? fallback : data.message || fallback;
+      throw new ApiError(message, response.status, data.error || "error");
     }
     return data;
   }

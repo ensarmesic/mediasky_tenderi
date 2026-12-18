@@ -110,6 +110,19 @@ class AccountApiTest extends TestCase
         $this->withSession(['user_id' => $admin->id])->putJson("/api/account/users/{$user->id}", ['is_admin' => false])->assertStatus(401);
     }
 
+    public function test_malformed_requests_get_clear_answer_instead_of_server_error(): void
+    {
+        $admin = $this->user('admin', true);
+        $this->withSession(['user_id' => $admin->id]);
+
+        $this->getJson('/api/analyses/99999999999999999999')->assertNotFound();
+        $this->getJson('/api/analyses/abc')->assertNotFound();
+        $this->getJson('/api/company/documents/99999999999999999999/file')->assertNotFound();
+        $this->postJson('/api/users', ['username' => ['a'], 'password' => ['b' => 1]])->assertStatus(422)->assertJsonPath('error', 'invalid_input');
+        $this->postJson('/api/analyses/1/questions', ['question' => ['a']])->assertStatus(422);
+        $this->postJson('/api/login', ['username' => ['a'], 'password' => 'x'])->assertStatus(422);
+    }
+
     public function test_admin_sets_email_for_user_reminders(): void
     {
         $admin = $this->user('admin', true);
