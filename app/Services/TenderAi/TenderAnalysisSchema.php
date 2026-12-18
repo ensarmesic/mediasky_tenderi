@@ -16,6 +16,12 @@ final class TenderAnalysisSchema
 
     public const STAGES = ['with_offer', 'after_award', 'not_specified'];
 
+    /** Tehnički zahtjev bez dokaza uz ponudu: osobina stavke predmjera, ne priprema se za ponudu (isto pravilo u analysis.js). */
+    public static function isExecution(array $requirement): bool
+    {
+        return ($requirement['category'] ?? '') === 'technical_specification' && ($requirement['evidence_stage'] ?? '') !== 'with_offer';
+    }
+
     /** Provjereni pregled ZJN BiH (resources/ai/zjn-bih.md) koji Claude dobija uz svaki zahtjev. */
     public static function lawReference(): string
     {
@@ -48,15 +54,19 @@ PROMPT;
 
     public static function analysisInstruction(int $documentCount): string
     {
+        $today = now()->format('d.m.Y.');
+
         return <<<PROMPT
 Analiziraj priloženu tendersku dokumentaciju ({$documentCount} dokument(a)) i izdvoji sve što ponuđač mora znati i ispuniti da bi ponuda bila prihvatljiva i konkurentna.
+
+Današnji datum je {$today} Rokove navedi i kada su prošli, ali ne preporučuj radnju čiji je rok istekao (žalba, pojašnjenje, predaja ponude): napiši da je istekao i šta se još može uraditi.
 
 Zahtjevi po poljima:
 - overview: osnovni podaci postupka. U "e_auction" napiši da li se održava e-aukcija; u "lots" navedi sve lotove (ako nema lotova, prazna lista). U "portal_notice_number" upiši samo broj obavještenja o nabavci s Portala javnih nabavki (npr. "719-1-3-144/26"), a u "notice_date_iso" datum objave obavještenja; ako nisu navedeni, prazan string.
 - executive_summary: 4 do 7 rečenica: šta se nabavlja, ključni uslovi, rokovi i najveći rizici za ponuđača.
 - amendments: svaka izmjena, ispravka ili pojašnjenje TD koje je u dokumentaciji, s datumom i opisom šta se promijenilo (npr. novi rok za ponude, novi obrazac za cijenu). Ako ih nema, prazna lista.
 - deadlines: svi rokovi i termini, s izmjenama već primijenjenim (rok za ponude, otvaranje ponuda, pojašnjenja, obilazak lokacije, e-aukcija, rok izvođenja ili isporuke, važenje ponude, dostava dokaza izabranog ponuđača, garancija za izvršenje). Za rok za predaju ponuda postavi kind "submission". Ako je poznat datum objave obavještenja ili izmjene TD, dodaj i rok za žalbu (kind "appeal", deset dana od objave, čl. 101 st. (1) ZJN).
-- requirements: svaki pojedinačni uslov kvalifikacije i prihvatljivosti ponude, kao zasebna stavka checkliste. Ne spajaj različite zahtjeve u jednu stavku: ako se dva zahtjeva provjeravaju, dokazuju ili izvršavaju odvojeno (npr. uvez i numeracija, potpis i način ispravki, cijevi i ventili, ispitivanje i projekat izvedenog stanja), to su dvije stavke. Ne navodi kao uslov nešto što TD ne traži. Prije odgovora prođi TD tačku po tačku i sve priloge i provjeri da nijedan zahtjev nije izostao. Obaveze često nisu u poglavlju o kvalifikaciji: traži ih i u opisu predmeta, sadržaju ponude, načinu određivanja cijene, nacrtu ugovora, napomenama ispod obrazaca i u tekstu samih izjava. Kod lotova navedi šta se traži za jedan lot, a šta za sve (reference, radnici, garancije), i da li se smije nuditi samo dio lotova. Kategorije:
+- requirements: svaki pojedinačni uslov kvalifikacije i prihvatljivosti ponude, kao zasebna stavka checkliste. Ne spajaj različite zahtjeve u jednu stavku: ako se dva zahtjeva provjeravaju, dokazuju ili izvršavaju odvojeno (npr. uvez i numeracija, potpis i način ispravki, reference i broj radnika), to su dvije stavke. Ne navodi kao uslov nešto što TD ne traži. Prije odgovora prođi TD tačku po tačku i sve priloge i provjeri da nijedan zahtjev nije izostao. Obaveze često nisu u poglavlju o kvalifikaciji: traži ih i u opisu predmeta, sadržaju ponude, načinu određivanja cijene, nacrtu ugovora, napomenama ispod obrazaca i u tekstu samih izjava. Kod lotova navedi šta se traži za jedan lot, a šta za sve (reference, radnici, garancije), i da li se smije nuditi samo dio lotova. Tekst iz drugog postupka koji je greškom ostao u TD ne navodi kao uslov, nego kao napomenu. Kategorije:
   exclusion = lična sposobnost i razlozi za isključenje (čl. 45 ZJN);
   professional = sposobnost obavljanja profesionalne djelatnosti (čl. 46 ZJN: registracija, dozvole, licence);
   economic_financial = ekonomska i finansijska sposobnost (čl. 47 ZJN: promet, bilans, banka, osiguranje);

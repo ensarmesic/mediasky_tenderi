@@ -913,7 +913,9 @@
     const panel = document.getElementById("panel-obrasci");
     const discount = panel?.querySelector("#offerDiscount")?.value || "0";
     const days = panel?.querySelector("#offerPaymentDays")?.value || "";
-    return `?discount=${encodeURIComponent(discount.replace(",", "."))}&payment_days=${encodeURIComponent(days)}`;
+    const perLot = [...(panel?.querySelectorAll("[data-lot-discount]") || [])]
+      .map((input) => `&lot_discount[${encodeURIComponent(input.dataset.lotDiscount)}]=${encodeURIComponent((input.value || "0").replace(",", "."))}`).join("");
+    return `?discount=${encodeURIComponent(discount.replace(",", "."))}&payment_days=${encodeURIComponent(days)}${perLot}`;
   }
 
   /* Prilozi iz TD: originalne stranice iz PDF-a ugovornog organa, izdvojene u pregledniku (bez AI-a). */
@@ -929,6 +931,12 @@
   function annexParts() {
     return (state.annexes || []).flatMap((doc) => (doc.annexes || []).map((a) => ({ ...a, doc })))
       .sort((a, b) => Number(a.number) - Number(b.number) || Number(!!a.replaced_by) - Number(!!b.replaced_by));
+  }
+
+  /** Lotovi koji se nude = oni koji su prebačeni u kalkulator; bez kalkulacije se ne zna, pa važe svi. */
+  function isOffered(annex) {
+    const lots = (state.offer?.calculator?.lots || []).map((l) => l.lot).filter(Boolean);
+    return !annex.lot || !lots.length || lots.includes(annex.lot);
   }
 
   function annexesCard() {
@@ -952,9 +960,10 @@
         const source = many || a.doc.role === "amendment" ? ` · ${escapeHtml(a.doc.name)}` : "";
         const amended = a.replaced_by ? ' <span class="tk-badge tk-badge-danger no-dot">Van snage</span>'
           : a.doc.role === "amendment" ? ' <span class="tk-badge tk-badge-warning no-dot">Važeći, iz izmjene</span>' : "";
+        const skipped = isOffered(a) ? "" : ' <span class="tk-badge no-dot" title="Lot nije prebačen u kalkulator, pa se njegov obrazac ne uključuje u zajednički PDF">Ne nudi se</span>';
         const replaced = a.replaced_by ? ` · zamijenjen novim: ${escapeHtml(a.replaced_by)}` : "";
         return `<div class="tk-doc-row"><span class="tk-file-icon is-pdf">pdf</span>
-          <div class="tk-list-main"><div class="tk-list-title">Prilog ${escapeHtml(a.number)} – ${escapeHtml(a.title)}${amended}</div><div class="tk-list-sub">${pages}${source}${replaced}</div></div>
+          <div class="tk-list-main"><div class="tk-list-title">Prilog ${escapeHtml(a.number)} – ${escapeHtml(a.title)}${amended}${skipped}</div><div class="tk-list-sub">${pages}${source}${replaced}</div></div>
           ${kind !== "bank" && !a.replaced_by ? `<button type="button" class="tk-btn tk-btn-sm tk-btn-ghost" data-annex-fill="${index}" title="Upiši podatke firme, tendera i cijene u originalne stranice">${ICONS.note}<span>Popuni</span></button>` : ""}
           <button type="button" class="tk-btn tk-btn-sm" data-annex="${index}">${ICONS.download}<span>Preuzmi PDF</span></button></div>`;
       }).join("");
@@ -1022,7 +1031,7 @@
     let selected;
     let name;
     if (button.dataset.annexAll) {
-      selected = parts.filter((a) => a.kind === button.dataset.annexAll && !a.replaced_by);
+      selected = parts.filter((a) => a.kind === button.dataset.annexAll && !a.replaced_by && isOffered(a));
       name = `Prilozi ${selected.map((a) => a.number).join(", ")} - ${result()?.overview?.title || "obrasci"}`;
     } else {
       const annex = parts[Number(button.dataset.annex)];
@@ -1049,7 +1058,7 @@
     if (!button || !window.TkPdfFill) return;
     const parts = annexParts();
     const selected = button.dataset.annexFillAll
-      ? parts.filter((a) => a.kind === button.dataset.annexFillAll && !a.replaced_by)
+      ? parts.filter((a) => a.kind === button.dataset.annexFillAll && !a.replaced_by && isOffered(a))
       : [parts[Number(button.dataset.annexFill)]].filter(Boolean);
     if (!selected.length) return;
     const one = selected.length === 1 ? selected[0] : null;
@@ -1087,9 +1096,10 @@
         <section class="tk-card tk-card-body tk-stack" style="gap:12px">
           <div class="tk-card-title">Cijene iz kalkulatora</div>
           ${calc ? `<div class="tk-small">Povezana kalkulacija: <b>${escapeHtml(calc.tender_name || "tender")}</b></div>
-            <table class="tk-table"><tbody>${calc.lots.map((l) => `<tr><td>${l.lot ? `Lot ${escapeHtml(l.lot)}` : "Ukupno"}</td><td class="tk-num tk-strong">${Tk.formatMoney(l.net)}</td></tr>`).join("")}</tbody></table>
+            <table class="tk-table">${calc.lots.length > 1 ? '<thead><tr><th>Lot</th><th class="tk-num">Cijena bez PDV-a</th><th class="tk-num">Popust (%)</th></tr></thead>' : ""}<tbody>${calc.lots.map((l) => `<tr><td>${l.lot ? `Lot ${escapeHtml(l.lot)}` : "Ukupno"}</td><td class="tk-num tk-strong">${Tk.formatMoney(l.net)}</td>${calc.lots.length > 1 ? `<td class="tk-num"><input data-lot-discount="${escapeHtml(l.lot)}" type="number" min="0" max="100" step="0.01" value="0" style="width:80px" aria-label="Popust za lot ${escapeHtml(l.lot)} (%)" /></td>` : ""}</tr>`).join("")}</tbody></table>
+            ${calc.lots.length > 1 ? '<p class="tk-small tk-muted">Svaki lot je zasebna ponuda: iznosi se ne sabiraju, a u obrazac svakog lota ide samo njegova cijena.</p>' : ""}
             <div class="tk-form-row">
-              <div class="tk-field"><label class="tk-label" for="offerDiscount">Popust (%)</label><input id="offerDiscount" type="number" min="0" max="100" step="0.01" value="0" /></div>
+              ${calc.lots.length > 1 ? "" : `<div class="tk-field"><label class="tk-label" for="offerDiscount">Popust (%)</label><input id="offerDiscount" type="number" min="0" max="100" step="0.01" value="0" /></div>`}
               <div class="tk-field"><label class="tk-label" for="offerPaymentDays">Rok plaćanja (dana)</label><input id="offerPaymentDays" type="number" min="0" max="365" value="${o.default_payment_days || ""}" /></div>
             </div>
             <p class="tk-small tk-muted">Popust i rok plaćanja se upisuju u priloge kad kliknete "Popuni". Iznosi se računaju kao u kalkulatoru, uključujući popuste po kategorijama.</p>`

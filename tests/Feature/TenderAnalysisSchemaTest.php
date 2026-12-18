@@ -58,6 +58,7 @@ class TenderAnalysisSchemaTest extends TestCase
         $this->assertStringContainsString('Izmjene i ispravke TD imaju prednost', $prompt);
         $this->assertStringContainsString('evidence_stage', TenderAnalysisSchema::analysisInstruction(2));
         $instruction = TenderAnalysisSchema::analysisInstruction(2);
+        $this->assertStringContainsString('Današnji datum je '.now()->format('d.m.Y.'), $instruction);
         foreach (['Provjera količina', 'unutrašnje umjesto vanjskih mjera', 'najraniji dozvoljeni datum', 'tačno kako piše u obrascu i rekapitulaciji', 'napomenama ispod obrazaca'] as $rule) {
             $this->assertStringContainsString($rule, $instruction);
         }

@@ -51,6 +51,7 @@ class DraftTenderLetterJob implements ShouldQueue
                 'cost_usd' => (float) $draft->analysis->cost_usd + $result->costUsd,
             ])->save();
         } catch (TenderAiException $e) {
+            AiUsage::recordFailed($e, 'draft', $draft->user_id, $draft->analysis_id);
             $draft->forceFill(['status' => 'failed', 'error_message' => $e->userMessage()])->save();
         } catch (\Throwable $e) {
             Log::error('Nacrt dopisa nije uspio', ['draft' => $draft->id, 'exception' => $e]);

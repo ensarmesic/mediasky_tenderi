@@ -16,14 +16,15 @@ class TenderAiException extends RuntimeException
         'bad_request' => 'Claude nije mogao obraditi dokumente. Provjerite da PDF nije zaštićen lozinkom ili oštećen.',
         'billing' => 'Anthropic nalog nema dovoljno kredita za analizu.',
         'refused' => 'Claude je odbio obraditi ovu dokumentaciju.',
-        'truncated' => 'Odgovor je bio predugačak i prekinut je. Pokušajte analizirati manji skup dokumenata.',
+        'truncated' => 'Odgovor je bio predugačak i prekinut je. Analizirajte manji skup dokumenata (npr. bez nacrta i kataloga).',
         'invalid_output' => 'Claude je vratio odgovor koji nije moguće pročitati. Pokrenite analizu ponovo.',
         'connection' => 'Nije moguće uspostaviti vezu s Claude servisom. Provjerite internet vezu servera.',
         'document_missing' => 'Jedan od dokumenata više ne postoji na serveru. Kreirajte novu analizu.',
         'api_error' => 'Claude servis je vratio grešku. Pokušajte ponovo.',
     ];
 
-    public function __construct(public readonly string $errorCode, ?string $detail = null, ?\Throwable $previous = null)
+    /** @param  TenderAiResult|null  $paid  potrošnja zahtjeva koji je naplaćen iako odgovor nije upotrebljiv */
+    public function __construct(public readonly string $errorCode, ?string $detail = null, ?\Throwable $previous = null, public readonly ?TenderAiResult $paid = null)
     {
         parent::__construct($detail ?: self::messageFor($errorCode), 0, $previous);
     }

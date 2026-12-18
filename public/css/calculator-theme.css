@@ -1020,3 +1020,12 @@ body.calc-alt-hidden .calc-col-alt2,
 body.calc-alt-hidden .calc-col-alt3,
 body.calc-alt-hidden .alt-summary-grid { display: none !important; }
 html body.tk-calculator #altPricesBtn[aria-pressed="true"] { border-color: var(--tk-brand) !important; color: var(--tk-brand) !important; }
+
+/* Uvoz nabavke po lotovima: izbor lotova, svaki postaje zaseban tender */
+body.tk-calculator .import-lots { border: 1px solid var(--tk-border); border-radius: 12px; padding: 12px 16px 14px; margin: 0 0 14px; }
+body.tk-calculator .import-lots legend { font-weight: 700; padding: 0 6px; color: var(--tk-text); }
+body.tk-calculator .import-lots p { margin: 0 0 8px; font-size: 13px; color: var(--tk-muted); }
+html body.tk-calculator .import-lots label { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 10px; padding: 6px 0; margin: 0; cursor: pointer; color: var(--tk-text); }
+html body.tk-calculator .import-lots input { margin: 3px 0 0 !important; flex: none; width: 16px !important; height: 16px !important; min-height: 0 !important; }
+body.tk-calculator .import-lots small { color: var(--tk-muted); white-space: nowrap; }
+html body.tk-calculator .import-preview-table .import-lot-row td { font-weight: 700; background: var(--tk-surface-2) !important; }

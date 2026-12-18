@@ -72,7 +72,7 @@ class ClaudeTenderAiClient implements TenderAiClient
 
             $message = $this->stream(
                 task: 'analysis',
-                maxTokens: $this->config['analysis_max_tokens'] ?? 64000,
+                maxTokens: $this->config['analysis_max_tokens'] ?? 128000,
                 system: TenderAnalysisSchema::systemPrompt(),
                 messages: [['role' => 'user', 'content' => $content]],
                 // Šema analize je prevelika za strogi json_schema mod ("compiled grammar is too large"),
@@ -82,11 +82,11 @@ class ClaudeTenderAiClient implements TenderAiClient
 
             $decoded = self::decodeJsonObject($this->text($message));
             if ($decoded === null) {
-                throw new TenderAiException('invalid_output');
+                throw $this->unusable('invalid_output', $message);
             }
 
             if ($previous) {
-                $revision = AnalysisRevision::apply($previous, $decoded) ?? throw new TenderAiException('invalid_output');
+                $revision = AnalysisRevision::apply($previous, $decoded) ?? throw $this->unusable('invalid_output', $message);
 
                 return $this->result($revision['content'] + ['_revision' => array_diff_key($revision, ['content' => 1])], $message);
             }
@@ -122,7 +122,7 @@ class ClaudeTenderAiClient implements TenderAiClient
 
             $text = trim($this->text($message));
             if ($text === '') {
-                throw new TenderAiException('invalid_output');
+                throw $this->unusable('invalid_output', $message);
             }
 
             return $this->result($text, $message);
@@ -150,7 +150,7 @@ class ClaudeTenderAiClient implements TenderAiClient
         );
         $decoded = self::decodeJsonObject($this->text($message));
         if ($decoded === null) {
-            throw new TenderAiException('invalid_output');
+            throw $this->unusable('invalid_output', $message);
         }
 
         return $this->result(TenderAnalysisSchema::normalizeAssessment($decoded), $message);
@@ -175,7 +175,7 @@ class ClaudeTenderAiClient implements TenderAiClient
         );
         $text = trim($this->text($message));
         if ($text === '') {
-            throw new TenderAiException('invalid_output');
+            throw $this->unusable('invalid_output', $message);
         }
 
         return $this->result($text, $message);
@@ -200,7 +200,7 @@ class ClaudeTenderAiClient implements TenderAiClient
             );
             $decoded = self::decodeJsonObject($this->text($message));
             if ($decoded === null) {
-                throw new TenderAiException('invalid_output');
+                throw $this->unusable('invalid_output', $message);
             }
 
             return $this->result(OpeningRecordSchema::finalize($decoded, $company), $message);
@@ -224,7 +224,7 @@ class ClaudeTenderAiClient implements TenderAiClient
 
             $message = $this->stream(
                 task: 'offer_check',
-                maxTokens: (int) ($this->config['offer_check_max_tokens'] ?? 64000),
+                maxTokens: (int) ($this->config['offer_check_max_tokens'] ?? 128000),
                 system: OfferCheckSchema::systemPrompt(),
                 messages: [['role' => 'user', 'content' => $content]],
                 outputConfig: ['effort' => $this->effort('offer_check')],
@@ -232,7 +232,7 @@ class ClaudeTenderAiClient implements TenderAiClient
 
             $decoded = self::decodeJsonObject($this->text($message));
             if ($decoded === null) {
-                throw new TenderAiException('invalid_output');
+                throw $this->unusable('invalid_output', $message);
             }
 
             return $this->result(OfferCheckSchema::finalize($decoded), $message);
@@ -245,6 +245,7 @@ class ClaudeTenderAiClient implements TenderAiClient
         $result = TenderAnalysisSchema::normalize($analysis->result ?? []);
         $items = $result['items'];
         unset($result['items']);
+        $result['requirements'] = array_values(array_filter($result['requirements'], fn ($r) => !TenderAnalysisSchema::isExecution($r)));
         $result['items_summary'] = [
             'count' => count($items),
             'categories' => array_values(array_unique(array_map(fn ($i) => trim(($i['lot'] !== '' ? 'Lot '.$i['lot'].' – ' : '').$i['category']), $items))),
@@ -313,6 +314,19 @@ class ClaudeTenderAiClient implements TenderAiClient
         );
     }
 
+    /** Greška za odgovor koji je naplaćen, a ne može se iskoristiti. Tekst se čuva na serveru da plaćeni rad ne propadne. */
+    private function unusable(string $code, mixed $message): TenderAiException
+    {
+        $text = $this->text($message);
+        if ($text !== '') {
+            $path = 'ai-neuspjelo/'.now()->format('Ymd-His').'-'.$code.'.txt';
+            Storage::disk('local')->put($path, $text);
+            Log::warning('Claude odgovor nije upotrebljiv', ['code' => $code, 'file' => $path]);
+        }
+
+        return new TenderAiException($code, paid: $this->result('', $message));
+    }
+
     private function stream(string $task, int $maxTokens, string $system, array $messages, array $outputConfig): mixed
     {
         $model = $this->modelFor($task);
@@ -344,33 +358,38 @@ class ClaudeTenderAiClient implements TenderAiClient
         }
 
         if ($message->stopReason === 'refusal') {
-            throw new TenderAiException('refused');
+            throw $this->unusable('refused', $message);
         }
         if ($message->stopReason === 'max_tokens') {
-            throw new TenderAiException('truncated');
+            throw $this->unusable('truncated', $message);
         }
 
         return $message;
     }
 
-    /** JSON objekt iz odgovora; podnosi markdown ograde i tekst prije/poslije objekta. */
+    /** JSON objekt iz odgovora; podnosi markdown ograde, tekst oko objekta i sitne greške u zapisu. */
     public static function decodeJsonObject(string $text): ?array
     {
-        $text = trim($text);
-        if (str_starts_with($text, '{')) {
-            $decoded = json_decode($text, true);
-            if (is_array($decoded)) {
-                return $decoded;
-            }
-        }
         $start = strpos($text, '{');
         $end = strrpos($text, '}');
         if ($start === false || $end === false || $end <= $start) {
             return null;
         }
-        $decoded = json_decode(substr($text, $start, $end - $start + 1), true);
+        $json = substr($text, $start, $end - $start + 1);
+        // Novi red unutar teksta i zarez prije zagrade nisu ispravan JSON, ali je sadržaj čitljiv i već plaćen.
+        $strings = '/"(?:[^"\\\\]|\\\\.)*+"/s';
+        foreach ([
+            fn () => $json,
+            fn () => preg_replace_callback($strings, fn ($m) => strtr($m[0], ["\r" => '', "\n" => '\\n', "\t" => '\\t']), $json),
+            fn () => preg_replace('/"(?:[^"\\\\]|\\\\.)*+"(*SKIP)(*FAIL)|,(?=\s*[}\]])/s', '', preg_replace_callback($strings, fn ($m) => strtr($m[0], ["\r" => '', "\n" => '\\n', "\t" => '\\t']), $json) ?? ''),
+        ] as $candidate) {
+            $decoded = json_decode((string) $candidate(), true, 512, JSON_INVALID_UTF8_SUBSTITUTE);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
 
-        return is_array($decoded) ? $decoded : null;
+        return null;
     }
 
     /** Spaja tekst svih text blokova (nakon eventualnog prelaska na rezervni model). */

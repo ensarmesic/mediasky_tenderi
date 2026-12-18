@@ -514,6 +514,15 @@ if (importSummaryEl) {
     if (!Number.isInteger(index) || !field || !pendingImport.rows[index]) return;
     pendingImport.rows[index][field] = target.value;
   });
+  importSummaryEl.addEventListener("change", (event) => {
+    const lot = event.target instanceof HTMLInputElement ? event.target.dataset.importLot : undefined;
+    if (lot === undefined || !pendingImport) return;
+    const selected = new Set(pendingImport.selectedLots);
+    if (event.target.checked) selected.add(lot);
+    else selected.delete(lot);
+    pendingImport.selectedLots = [...selected];
+    renderImportSummary(pendingImport);
+  });
   importSummaryEl.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !pendingImport) return;

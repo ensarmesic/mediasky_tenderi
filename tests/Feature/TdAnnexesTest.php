@@ -46,15 +46,50 @@ class TdAnnexesTest extends TestCase
         $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}/fill-values")->assertNotFound();
     }
 
-    public function test_importing_one_lot_keeps_its_label_for_the_price_form(): void
+    public function test_import_marks_each_row_with_its_lot_and_lists_lots(): void
     {
         $user = User::create(['name' => 'U', 'username' => 'uvoz', 'email' => 'u@test.local', 'password' => 'secret12', 'is_admin' => false, 'is_active' => true]);
         $item = fn (string $lot) => ['lot' => $lot, 'category' => 'Radovi', 'description' => "Stavka {$lot}", 'unit' => 'm', 'quantity' => '1'];
-        $analysis = TenderAnalysis::create(['user_id' => $user->id, 'title' => 'Kanali', 'status' => 'completed', 'result' => ['items' => [$item('1'), $item('2')]]]);
+        $analysis = TenderAnalysis::create(['user_id' => $user->id, 'title' => 'Kanali', 'status' => 'completed', 'result' => [
+            'overview' => ['lots' => [['number' => '1', 'name' => 'Jelah'], ['number' => 'Lot 2', 'name' => 'Lukavica']]],
+            'items' => [$item('1'), $item('LOT 2'), $item('2')],
+        ]]);
+        $session = $this->withSession(['user_id' => $user->id]);
 
-        $rows = $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/calculator-import?lot=2")->assertOk()->json('rows');
+        $all = $session->getJson("/api/analyses/{$analysis->id}/calculator-import")->assertOk()->json();
+        $this->assertSame([['lot' => '1', 'name' => 'Jelah'], ['lot' => '2', 'name' => 'Lukavica']], $all['lots']);
+        $this->assertSame(['1', '2', '2'], array_column($all['rows'], 'lot'));
+        $this->assertSame('Radovi', $all['rows'][0]['category']);
 
-        $this->assertSame(['Lot 2 – Radovi'], array_column($rows, 'category'));
+        $one = $session->getJson("/api/analyses/{$analysis->id}/calculator-import?lot=2")->assertOk()->json();
+        $this->assertSame(['2'], array_column($one['lots'], 'lot'));
+        $this->assertCount(2, $one['rows']);
+    }
+
+    public function test_lots_as_separate_calculator_tenders_are_never_summed(): void
+    {
+        $user = User::create(['name' => 'Z', 'username' => 'zaseban', 'email' => 'z@test.local', 'password' => 'secret12', 'is_admin' => false, 'is_active' => true]);
+        $analysis = TenderAnalysis::create(['user_id' => $user->id, 'title' => 'Kanali', 'status' => 'completed', 'result' => ['overview' => ['title' => 'Kanali']]]);
+        $tender = fn (string $lot, string $price) => ['analysisId' => $analysis->id, 'lot' => $lot, 'state' => [
+            'tenderName' => "Lot {$lot}", 'vatRate' => 17, 'categories' => [],
+            'rows' => [['category' => 'Radovi', 'unit' => 'm', 'qty' => '10', 'price' => $price]],
+        ]];
+        $fill = function (array $tenders, string $query = '') use ($user, $analysis) {
+            \Illuminate\Support\Facades\DB::table('app_state')->updateOrInsert(['user_id' => $user->id], ['payload' => json_encode(['allTenders' => $tenders])]);
+
+            return $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/fill-values{$query}")->assertOk()->json();
+        };
+
+        // Najnoviji tender istog lota je prvi u spisku; svaki lot ima svoj popust.
+        $two = $fill([$tender('2', '50'), $tender('1', '100'), $tender('2', '999')], '?lot_discount[1]=10&lot_discount[2]=0');
+        $this->assertSame(['1' => '1.053,00', '2' => '585,00'], array_map(fn ($v) => $v['ponuda.ukupno'], $two['lots']));
+        $this->assertArrayNotHasKey('ponuda.ukupno', $two['values']);
+        $this->assertSame([], $two['categories']);
+        $this->assertSame([['title' => 'Radovi', 'net' => '500,00']], $two['lot_categories']['2']);
+
+        // Nudi se samo jedan lot: njegov iznos je i iznos ponude.
+        $this->assertSame('1.170,00', $fill([$tender('1', '100')])['values']['ponuda.ukupno']);
+        $this->getJson("/api/analyses/{$analysis->id}/forms")->assertJsonPath('calculator.lots', [['lot' => '1', 'net' => 1000]]);
     }
 
     public function test_heading_repeated_on_every_page_is_still_an_annex(): void

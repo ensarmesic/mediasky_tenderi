@@ -50,7 +50,7 @@ return [
         // Provjera skenirane ponude: skenovi su slike, Sonnet ih čita pouzdano i upola je jeftiniji od Opusa.
         'offer_check_model' => env('ANTHROPIC_OFFER_CHECK_MODEL', 'claude-sonnet-5-5'),
         'offer_check_effort' => env('ANTHROPIC_OFFER_CHECK_EFFORT', 'medium'),
-        'offer_check_max_tokens' => (int) env('ANTHROPIC_OFFER_CHECK_MAX_TOKENS', 64000),
+        'offer_check_max_tokens' => (int) env('ANTHROPIC_OFFER_CHECK_MAX_TOKENS', 128000),
         // Izdvajanje obrazaca iz TD (prepisivanje teksta): Sonnet s niskim effortom je dovoljan.
         // Model i effort trebaju biti isti kao za analizu: tada izdvajanje čita dokumentaciju iz keša analize.
         // Obrasci iz TD se izdvajaju automatski odmah nakon analize.
@@ -59,7 +59,7 @@ return [
         'opening_effort' => env('ANTHROPIC_OPENING_EFFORT', 'low'),
         // Mjesečni AI budžet u USD; kad se dostigne, novi Claude zahtjevi se odbijaju (0 = bez ograničenja).
         'monthly_budget_usd' => (float) env('ANTHROPIC_MONTHLY_BUDGET_USD', 0),
-        'analysis_max_tokens' => (int) env('ANTHROPIC_ANALYSIS_MAX_TOKENS', 64000),
+        'analysis_max_tokens' => (int) env('ANTHROPIC_ANALYSIS_MAX_TOKENS', 128000),
         'question_max_tokens' => (int) env('ANTHROPIC_QUESTION_MAX_TOKENS', 16000),
         // Koliko dugo Anthropic čuva uploadovane dokumente (sekunde, 1h - 90 dana).
         'file_ttl' => (int) env('ANTHROPIC_FILE_TTL', 7776000),

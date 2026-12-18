@@ -48,3 +48,33 @@ test("iznos stavke = količina × cijena zaokružena na 2 decimale", () => {
 test("rimski brojevi za kategorije", () => {
   assert.deepEqual(Array.from([1, 4, 9, 14, 40], (n) => toRoman(n)), ["I", "IV", "IX", "XIV", "XL"]);
 });
+
+/** Uvoz nabavke po lotovima: storage.js i import.js s minimalnim zamjenama za dijelove stranice. */
+function lotImport(selectedLots) {
+  const c = vm.createContext({ console, Date, Math, JSON, setTimeout: () => 0, clearTimeout: () => {}, requestAnimationFrame: () => {},
+    window: {}, document: { querySelector: () => null, getElementById: () => null, querySelectorAll: () => [] } });
+  vm.runInContext(`var STORAGE_KEY = "k", DEFAULT_ALT_COLUMN_LABELS = {}, allTenders = [], activeTenderId = null, rows = [], categories = [], categoryDiscounts = {},
+    nextRowId = 1, reductionScenarios = [], nextReductionScenarioId = 1, categoryReductionScenarios = [], nextCategoryReductionScenarioId = 1,
+    remoteSaveTimer = null, tenderListRenderPending = false, tenderNameInput = { value: "" }, offerNumberInput = null, vatRateInput = { value: "17" },
+    altPrice1LabelInput = null, altTotal1LabelInput = null, altPrice2LabelInput = null, altTotal2LabelInput = null, altPrice3LabelInput = null, altTotal3LabelInput = null,
+    printTenderNameEl = null, printOfferNumberEl = null, printVatRateEl = null, tendersListEl = null, importSummaryEl = null, importDialog = null, confirmImportBtn = null,
+    downloadImportTemplateBtn = null, pendingImport = null;`, c);
+  for (const file of ["utils", "rows", "storage", "import"]) {
+    vm.runInContext(readFileSync(new URL(`../../public/js/calculator/${file}.js`, import.meta.url), "utf8"), c);
+  }
+  vm.runInContext("renderCategoryList = renderTable = renderTendersList = setSaveStatus = safeLocalStorageSet = function () {};", c);
+  const row = (lot, qty) => ({ lot, category: "Radovi", description: `x${lot}`, unit: "m", qty, price: "0" });
+  c.input = { source: "analysis", analysisId: 10, fileName: "Kanali", selectedLots,
+    lots: [{ lot: "1", name: "Jelah" }, { lot: "2", name: "" }, { lot: "3", name: "Gračanica" }], rows: [row("1", "5"), row("1", "6"), row("2", "7"), row("3", "8")] };
+  vm.runInContext("pendingImport = input; applyPendingImport();", c);
+  return JSON.parse(JSON.stringify(c.allTenders)).map((t) => [t.lot, t.analysisId, t.state.tenderName, t.state.rows.map((r) => r.qty)]);
+}
+
+test("svaki izabrani lot postaje zaseban tender, samo sa svojim stavkama", () => {
+  assert.deepEqual(lotImport(undefined), [
+    ["1", 10, "Lot 1 – Jelah – Kanali", ["5", "6"]],
+    ["2", 10, "Lot 2 – Kanali", ["7"]],
+    ["3", 10, "Lot 3 – Gračanica – Kanali", ["8"]],
+  ]);
+  assert.deepEqual(lotImport(["3"]), [["3", 10, "Lot 3 – Gračanica – Kanali", ["8"]]]);
+});

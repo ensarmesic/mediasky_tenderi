@@ -78,7 +78,7 @@ PROMPT;
             )),
             'uslovi_i_dokazi' => array_values(array_map(
                 fn ($r) => ['naziv' => $r['title'], 'dokaz' => $r['evidence'], 'obavezno' => $r['mandatory'], 'izvor' => $r['source']],
-                array_filter($result['requirements'], fn ($r) => $r['category'] !== 'formal' && $withOffer($r, 'evidence_stage')),
+                array_filter($result['requirements'], fn ($r) => $r['category'] !== 'formal' && !TenderAnalysisSchema::isExecution($r) && $withOffer($r, 'evidence_stage')),
             )),
             'dokumenti_ponude' => array_values(array_map(
                 fn ($d) => ['naziv' => $d['name'], 'opis' => $d['description'], 'forma' => $d['form'], 'izdaje' => $d['issued_by'], 'max_starost' => $d['max_age'], 'izvor' => $d['source']],

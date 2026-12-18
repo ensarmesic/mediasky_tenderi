@@ -22,6 +22,14 @@ final class AiUsage
         ]);
     }
 
+    /** Anthropic naplaćuje i odgovor koji se ne može iskoristiti (prekinut, nečitljiv, odbijen). */
+    public static function recordFailed(TenderAiException $error, string $task, ?int $userId, ?int $analysisId): void
+    {
+        if ($error->paid) {
+            self::record($error->paid, $task, $userId, $analysisId);
+        }
+    }
+
     /** Ukupan trošak u USD; $since = početak perioda, $userId = samo za korisnika (null = svi). */
     public static function total(?Carbon $since = null, ?int $userId = null): float
     {

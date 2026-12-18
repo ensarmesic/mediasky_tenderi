@@ -46,6 +46,7 @@ class ReadOpeningJob implements ShouldQueue
                 'cost_usd' => (float) $analysis->cost_usd + $result->costUsd,
             ])->save();
         } catch (TenderAiException $e) {
+            AiUsage::recordFailed($e, 'opening', $this->userId, $analysis->id);
             $analysis->forceFill(['opening_status' => 'failed', 'opening_error' => $e->userMessage()])->save();
         } catch (\Throwable $e) {
             Log::error('Zapisnik o otvaranju nije pročitan', ['analysis' => $analysis->id, 'exception' => $e]);

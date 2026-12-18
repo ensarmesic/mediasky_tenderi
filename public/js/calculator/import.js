@@ -289,24 +289,50 @@ async function readImportFile(file) {
   if (/\.(csv|txt)$/i.test(file.name)) return parseCsvImport(text, file.name);
   throw new Error("Ovaj format nije podržan. Za Excel koristi .xlsx (u Excelu: Sačuvaj kao → Excel radna knjiga .xlsx), a može i PDF ili CSV.");
 }
+/** Lotovi označeni za ponudu (samo kod nabavke po lotovima). */
+function selectedImportLots(result) {
+  if (!result.lots?.length) return [];
+  result.selectedLots ||= result.lots.map((lot) => lot.lot);
+  return result.lots.filter((lot) => result.selectedLots.includes(lot.lot));
+}
+/** Nabavka po lotovima: bira se koji se lotovi nude, a svaki postaje zaseban tender. */
+function importLotsHtml(result, selected) {
+  if (!result.lots?.length) return "";
+  return `<fieldset class="import-lots">
+      <legend>Koje lotove nudite?</legend>
+      <p>Svaki lot je zasebna ponuda, pa od svakog nastaje poseban tender sa svojim popustom, PDV-om i ukupnom cijenom.</p>
+      ${result.lots.map((lot) => `<label><input type="checkbox" data-import-lot="${escapeAttr(lot.lot)}"${selected.includes(lot) ? " checked" : ""} />
+        <span><strong>${lot.lot ? `Lot ${escapeHtml(lot.lot)}` : "Bez lota"}</strong> ${escapeHtml(lot.name)} <small>${result.rows.filter((row) => row.lot === lot.lot).length} stavki</small></span></label>`).join("")}
+    </fieldset>`;
+}
 function renderImportSummary(result) {
   if (!importSummaryEl) return;
+  const byLots = Boolean(result.lots?.length);
+  const selected = selectedImportLots(result);
+  const visible = result.rows.filter((row) => !byLots || selected.some((lot) => lot.lot === row.lot));
+  const modeBox = document.querySelector(".import-mode");
+  if (modeBox) modeBox.style.display = byLots ? "none" : "";
+  if (confirmImportBtn) {
+    confirmImportBtn.disabled = !visible.length;
+    confirmImportBtn.textContent = selected.length > 1 ? `Napravi ${selected.length} tendera (po lotu)` : byLots ? "Napravi tender za lot" : "Uvezi stavke";
+  }
   const categoryCounts = new Map();
-  result.rows.forEach((row) => categoryCounts.set(row.category, (categoryCounts.get(row.category) || 0) + 1));
-  const total = result.rows.reduce((sum, row) => round2(sum + round2(toNum(row.qty) * round2(toNum(row.price)))), 0);
-  const warningCount = result.rows.filter((row) => !String(row.description || "").trim() || !String(row.unit || "").trim() || toNum(row.qty) <= 0).length;
-  importSummaryEl.innerHTML = `
+  visible.forEach((row) => categoryCounts.set(row.category, (categoryCounts.get(row.category) || 0) + 1));
+  const total = visible.reduce((sum, row) => round2(sum + round2(toNum(row.qty) * round2(toNum(row.price)))), 0);
+  const warningCount = visible.filter((row) => !String(row.description || "").trim() || !String(row.unit || "").trim() || toNum(row.qty) <= 0).length;
+  importSummaryEl.innerHTML = `${importLotsHtml(result, selected)}
     <div class="import-summary-grid">
       <div class="import-summary-stat"><span>Datoteka</span><strong>${escapeHtml(result.fileName)}</strong></div>
-      <div class="import-summary-stat"><span>Pronađene stavke</span><strong>${result.rows.length}</strong></div>
-      <div class="import-summary-stat"><span>Ukupna vrijednost</span><strong>${formatBam(total)}</strong></div>
+      <div class="import-summary-stat"><span>Pronađene stavke</span><strong>${visible.length}</strong></div>
+      ${byLots ? `<div class="import-summary-stat"><span>Lotovi u ponudi</span><strong>${selected.length} od ${result.lots.length}</strong></div>` : `<div class="import-summary-stat"><span>Ukupna vrijednost</span><strong>${formatBam(total)}</strong></div>`}
       <div class="import-summary-stat${warningCount ? " has-warning" : ""}"><span>Za provjeru</span><strong>${warningCount}</strong></div>
     </div>
     <p class="import-category-list"><strong>Kategorije:</strong> ${Array.from(categoryCounts, ([name, count]) => `${escapeHtml(name)} (${count})`).join(", ")}</p>
     <div class="import-preview-wrap">
       <table class="import-preview-table">
         <thead><tr><th>R. br.</th><th>Kategorija</th><th>Opis</th><th>J. mjere</th><th>Količina</th><th></th></tr></thead>
-        <tbody>${result.rows.map((row, index) => `
+        <tbody>${result.rows.map((row, index) => (!visible.includes(row) ? "" : `${byLots && row.lot !== result.rows[index - 1]?.lot ? `
+          <tr class="import-lot-row"><td colspan="6">Lot ${escapeHtml(row.lot)}</td></tr>` : ""}
           <tr class="${!String(row.description || "").trim() || !String(row.unit || "").trim() || toNum(row.qty) <= 0 ? "import-row-warning" : ""}">
             <td><input data-import-index="${index}" data-import-field="itemCode" value="${escapeAttr(row.itemCode)}" aria-label="Redni broj" /></td>
             <td><input data-import-index="${index}" data-import-field="category" value="${escapeAttr(row.category)}" aria-label="Kategorija" /></td>
@@ -314,13 +340,31 @@ function renderImportSummary(result) {
             <td><input data-import-index="${index}" data-import-field="unit" value="${escapeAttr(row.unit)}" aria-label="Jedinica mjere" /></td>
             <td><input data-import-index="${index}" data-import-field="qty" value="${escapeAttr(row.qty)}" aria-label="Količina" /></td>
             <td><button type="button" data-remove-import-row="${index}" aria-label="Ukloni stavku">Ukloni</button></td>
-          </tr>`).join("")}</tbody>
+          </tr>`)).join("")}</tbody>
       </table>
     </div>
   `;
 }
+/** Naziv tendera za jedan lot: broj i naziv lota su prvi, da se tenderi razlikuju u spisku. */
+function lotTenderName(lot, title) {
+  return [`Lot ${lot.lot}`, lot.name, title].filter(Boolean).join(" – ");
+}
 function applyPendingImport() {
   if (!pendingImport) return;
+  const lots = selectedImportLots(pendingImport);
+  if (pendingImport.lots?.length) {
+    if (!lots.length) return;
+    // Novi tender ide na vrh spiska: od zadnjeg prema prvom, pa na kraju ostaje otvoren prvi lot.
+    [...lots].reverse().forEach((lot) => {
+      createTender();
+      if (tenderNameInput) tenderNameInput.value = lotTenderName(lot, pendingImport.fileName);
+      importRowsIntoTender(pendingImport.rows.filter((row) => row.lot === lot.lot), true);
+      linkTenderToAnalysis(pendingImport.analysisId, lot.lot);
+      saveState();
+    });
+    finishImport(lots.length > 1 ? `Napravljeno ${lots.length} tendera, po jedan za svaki lot. Otvorite ih u "Moji tenderi".` : `Lot ${lots[0].lot} je uvezen kao zaseban tender.`);
+    return;
+  }
   const mode = document.querySelector('input[name="importMode"]:checked')?.value || "new";
   if (mode === "new") {
     createTender();
@@ -329,13 +373,35 @@ function applyPendingImport() {
       : String(pendingImport.fileName || "").replace(/\.[^.]+$/, "");
     if (tenderNameInput) tenderNameInput.value = importedName;
   }
-  if (mode === "replace" || mode === "new") {
+  importRowsIntoTender(pendingImport.rows, mode === "replace" || mode === "new");
+  if (pendingImport.altLabels) applyAltColumnLabels(pendingImport.altLabels);
+  if (pendingImport.source === "analysis") linkTenderToAnalysis(pendingImport.analysisId);
+  finishImport(`Uvezeno ${pendingImport.rows.length} stavki.`);
+}
+function linkTenderToAnalysis(analysisId, lot = "") {
+  const activeTender = allTenders.find((t) => t.id === activeTenderId);
+  if (!activeTender || !analysisId) return;
+  activeTender.analysisId = Number(analysisId);
+  if (lot) activeTender.lot = String(lot);
+  else delete activeTender.lot;
+}
+function finishImport(message) {
+  renderCategoryList();
+  renderTable();
+  syncPrintMeta();
+  saveState();
+  importDialog?.close();
+  if (typeof window.showToast === "function") window.showToast(message, "success");
+  pendingImport = null;
+}
+function importRowsIntoTender(sources, clear) {
+  if (clear) {
     rows = [];
     categories = [];
     categoryDiscounts = {};
     nextRowId = 1;
   }
-  pendingImport.rows.forEach((source) => {
+  sources.forEach((source) => {
     const category = normalizeCategory(source.category);
     if (!categories.includes(category)) categories.push(category);
     if (!(category in categoryDiscounts)) categoryDiscounts[category] = "0";
@@ -354,18 +420,6 @@ function applyPendingImport() {
       materials: normalizeMaterialEntries([]),
     });
   });
-  if (pendingImport.altLabels) applyAltColumnLabels(pendingImport.altLabels);
-  if (pendingImport.source === "analysis" && pendingImport.analysisId) {
-    const activeTender = allTenders.find((t) => t.id === activeTenderId);
-    if (activeTender) activeTender.analysisId = Number(pendingImport.analysisId);
-  }
-  renderCategoryList();
-  renderTable();
-  syncPrintMeta();
-  saveState();
-  importDialog?.close();
-  if (typeof window.showToast === "function") window.showToast(`Uvezeno ${pendingImport.rows.length} stavki.`, "success");
-  pendingImport = null;
 }
 function downloadImportTemplate() {
   const header = ["Kategorija", "R. Br.", "Opis", "Opis 2", "Jedinica mjere", "Kolicina", "Jedinicna cijena"];

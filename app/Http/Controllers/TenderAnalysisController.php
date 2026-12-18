@@ -748,41 +748,50 @@ class TenderAnalysisController extends Controller
         ]);
     }
 
-    /** Stavke predmjera u formatu koji kalkulator koristi za uvoz. */
+    /**
+     * Stavke predmjera u formatu koji kalkulator koristi za uvoz. Kod nabavke po lotovima svaka stavka nosi broj
+     * lota, a "lots" spisak lotova: svaki lot je zasebna ponuda, pa kalkulator od njega pravi zaseban tender.
+     */
     public function calculatorImport(Request $request, int $id)
     {
         $analysis = $this->findAnalysis($request, $id);
-        $items = $analysis->result ? TenderAnalysisSchema::normalize($analysis->result)['items'] : [];
-        // Računa se prije izbora lota: i kad se uvozi samo jedan, kategorija mora nositi oznaku lota zbog obrasca za cijenu.
-        $multipleLots = count(array_unique(array_filter(array_map(fn ($i) => trim((string) ($i['lot'] ?? '')), $items)))) > 1;
-        $lot = trim((string) $request->query('lot', ''));
+        $result = TenderAnalysisSchema::normalize($analysis->result ?? []);
+        $lotNumber = fn (string $lot) => trim(preg_replace('/^lot[\s.\-]*/iu', '', $lot) ?? '');
+        $items = array_map(fn ($item) => ['lot' => $lotNumber($item['lot'])] + $item, $result['items']);
+        $multipleLots = count(array_unique(array_filter(array_column($items, 'lot'), fn ($lot) => $lot !== ''))) > 1;
+
+        $lot = $lotNumber((string) $request->query('lot', ''));
         if ($lot !== '') {
-            $items = array_values(array_filter($items, fn ($item) => trim((string) ($item['lot'] ?? '')) === $lot));
+            $items = array_values(array_filter($items, fn ($item) => $item['lot'] === $lot));
         }
         if (!$items) {
             return $this->error('no_items', 'Analiza ne sadrži stavke predmjera.', 422);
         }
 
-        $rows = array_map(function (array $item) use ($multipleLots) {
-            $code = rtrim(trim((string) ($item['item_code'] ?? '')), '.');
-            $description = trim((string) ($item['description'] ?? ''));
+        $names = [];
+        foreach ($result['overview']['lots'] as $info) {
+            $names[$lotNumber($info['number'])] = $info['name'];
+        }
+        $lots = [];
+        $rows = array_map(function (array $item) use ($multipleLots, $names, &$lots) {
+            $code = rtrim(trim($item['item_code']), '.');
+            $description = trim($item['description']);
             if ($code !== '' && !preg_match('/^\d+(?:\.\d+)*$/', $code)) {
                 $description = "[{$code}] {$description}";
                 $code = '';
             }
-            $category = trim((string) ($item['category'] ?? '')) ?: 'Stavke iz dokumentacije';
-            $itemLot = trim(preg_replace('/^lot[\s.\-]*/iu', '', (string) ($item['lot'] ?? '')) ?? '');
-            if ($multipleLots && $itemLot !== '') {
-                $category = "Lot {$itemLot} – {$category}";
+            if ($multipleLots) {
+                $lots[$item['lot']] ??= ['lot' => $item['lot'], 'name' => $names[$item['lot']] ?? ''];
             }
 
             return [
-                'category' => mb_substr($category, 0, 200),
+                'lot' => $multipleLots ? $item['lot'] : '',
+                'category' => mb_substr(trim($item['category']) ?: 'Stavke iz dokumentacije', 0, 200),
                 'itemCode' => $code,
                 'description' => $description,
-                'description2' => trim((string) ($item['note'] ?? '')),
-                'unit' => trim((string) ($item['unit'] ?? '')),
-                'qty' => $this->quantity((string) ($item['quantity'] ?? '')),
+                'description2' => trim($item['note']),
+                'unit' => trim($item['unit']),
+                'qty' => $this->quantity($item['quantity']),
                 'price' => '0',
                 'altPrice1' => '', 'altPrice2' => '', 'altPrice3' => '', 'altDescription' => '',
             ];
@@ -791,6 +800,7 @@ class TenderAnalysisController extends Controller
         return response()->json([
             'fileName' => $analysis->title,
             'rows' => $rows,
+            'lots' => array_values($lots),
             'altLabels' => null,
             'source' => 'analysis',
             'analysisId' => $analysis->id,

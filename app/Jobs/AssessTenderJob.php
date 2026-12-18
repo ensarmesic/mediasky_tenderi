@@ -47,6 +47,7 @@ class AssessTenderJob implements ShouldQueue
                 'cost_usd' => (float) $analysis->cost_usd + $result->costUsd,
             ])->save();
         } catch (TenderAiException $e) {
+            AiUsage::recordFailed($e, 'assessment', $analysis->user_id, $analysis->id);
             $analysis->forceFill(['assessment_status' => 'failed', 'assessment_error' => $e->userMessage()])->save();
         } catch (\Throwable $e) {
             Log::error('Procjena tendera nije uspjela', ['analysis' => $analysis->id, 'exception' => $e]);

@@ -42,15 +42,13 @@ class OfferController extends Controller
     {
         $analysis = $this->findAnalysis($request, $id);
         $profile = CompanyProfile::current();
-        $state = $this->calculatorTender($request, $analysis);
-        $pricing = $state ? OfferPricing::fromTenderState($state) : null;
+        $pricing = $this->calculatorPricing($request, $analysis);
 
         return response()->json([
             'missing_profile' => $profile->missingForForms(),
             'profile_labels' => array_intersect_key(CompanyProfile::FIELDS, array_flip($profile->missingForForms())),
             'calculator' => $pricing ? [
                 'tender_name' => $pricing['name'],
-                'net' => $pricing['net'],
                 'lots' => array_map(fn ($l) => ['lot' => $l['lot'], 'net' => $l['net']], $pricing['lots']),
                 'vat_rate' => $pricing['vat_rate'],
             ] : null,
@@ -149,28 +147,26 @@ class OfferController extends Controller
         $analysis = $this->findAnalysis($request, $id);
         [$company, $tender, $pricing] = $this->context($request, $analysis);
         $totals = null;
-        $categories = [];
-        $lots = [];
+        $categories = $lots = $lotCategories = [];
+        $sections = fn (array $lot) => array_map(fn ($s) => ['title' => $s['title'], 'net' => OfferPricing::money($s['net'])], $lot['sections']);
         // Dok cijene nisu unesene iznosi ostaju prazni: "0,00 KM" u obrascu bi bila neprihvatljiva ponuda.
-        if ($pricing && array_sum(array_column($pricing['lots'], 'net')) > 0) {
-            $total = fn (float $net) => OfferPricing::totals(
-                $net,
-                (float) ($pricing['discount_percent'] ?? 0),
-                (float) ($pricing['vat_rate'] ?? 17),
+        $priced = array_values(array_filter($pricing['lots'] ?? [], fn ($lot) => $lot['net'] > 0));
+        foreach ($priced as $lot) {
+            $lotTotals = OfferPricing::totals(
+                $lot['net'],
+                $this->lotDiscount($request, $lot['lot']),
+                (float) ($lot['vat_rate'] ?? $pricing['vat_rate'] ?? 17),
                 (bool) ($company['in_vat_system'] ?? true),
             );
-            $totals = $total(array_sum(array_column($pricing['lots'], 'net')));
-            // Obrazac za cijenu se daje za svaki lot posebno: u njega idu samo iznosi tog lota.
-            foreach ($pricing['lots'] as $lot) {
-                if ($lot['lot'] !== '' && $lot['net'] > 0) {
-                    $values = OfferValues::values($company, $tender, $total($lot['net']), $pricing, $lot['label']);
-                    $lots[$lot['lot']] = array_filter($values, fn ($key) => str_starts_with($key, 'ponuda.'), ARRAY_FILTER_USE_KEY);
-                }
+            if ($lot['lot'] !== '') {
+                $values = OfferValues::values($company, $tender, $lotTotals, $pricing, $lot['label']);
+                $lots[$lot['lot']] = array_filter($values, fn ($key) => str_starts_with($key, 'ponuda.'), ARRAY_FILTER_USE_KEY);
+                $lotCategories[$lot['lot']] = $sections($lot);
             }
-            foreach ($pricing['lots'] as $lot) {
-                foreach ($lot['sections'] as $section) {
-                    $categories[] = ['title' => $section['title'], 'net' => OfferPricing::money($section['net'])];
-                }
+            // Lotovi su zasebne ponude i ne sabiraju se: zajednički iznos postoji samo kad se nudi jedan.
+            if (count($priced) === 1) {
+                $totals = $lotTotals;
+                $categories = $sections($lot);
             }
         }
 
@@ -178,9 +174,19 @@ class OfferController extends Controller
             'values' => OfferValues::values($company, $tender, $totals, $pricing),
             'categories' => $categories,
             'lots' => (object) $lots,
-            'has_pricing' => $totals !== null,
+            'lot_categories' => (object) $lotCategories,
+            'has_pricing' => $priced !== [],
             'vat_rate' => (float) ($pricing['vat_rate'] ?? 17),
         ]);
+    }
+
+    /** Popust za lot: svaki lot može imati svoj ("lot_discount[2]=5"), inače važi zajednički "discount". */
+    private function lotDiscount(Request $request, string $lot): float
+    {
+        $perLot = $request->query('lot_discount');
+        $value = is_array($perLot) && $lot !== '' && is_scalar($perLot[$lot] ?? null) ? $perLot[$lot] : $request->query('discount', 0);
+
+        return max(0, min(100, (float) $value));
     }
 
     private function context(Request $request, TenderAnalysis $analysis): array
@@ -188,9 +194,7 @@ class OfferController extends Controller
         $company = CompanyProfile::current()->values();
         $tender = $this->tenderContext($analysis);
         $pricing = null;
-        if ($request->boolean('calculator', true) && ($state = $this->calculatorTender($request, $analysis))) {
-            $pricing = OfferPricing::fromTenderState($state);
-            $pricing['discount_percent'] = max(0, min(100, (float) $request->query('discount', 0)));
+        if ($request->boolean('calculator', true) && ($pricing = $this->calculatorPricing($request, $analysis))) {
             $pricing['payment_days'] = (int) $request->query('payment_days', $company['default_payment_days'] ?: 0);
             $pricing['in_vat_system'] = $company['in_vat_system'];
             if (!$pricing['lots']) {
@@ -267,22 +271,42 @@ class OfferController extends Controller
         return [$number, $date];
     }
 
-    /** Tender iz kalkulatora korisnika koji je nastao uvozom iz ove analize (ili ima isti naziv). */
-    private function calculatorTender(Request $request, TenderAnalysis $analysis): ?array
+    /**
+     * Cijene iz kalkulatora za ovu analizu. Svaki lot je zaseban tender u kalkulatoru; ovdje se slažu u spisak
+     * lotova, ali se ne sabiraju. Ako je isti lot prebačen više puta, važi najnoviji tender.
+     */
+    private function calculatorPricing(Request $request, TenderAnalysis $analysis): ?array
     {
         $payload = DB::table('app_state')->where('user_id', $this->user($request)->id)->value('payload');
         $bundle = $payload ? (json_decode($payload, true) ?: []) : [];
-        $tenders = is_array($bundle['allTenders'] ?? null) ? $bundle['allTenders'] : [];
-        $byName = null;
-        foreach ($tenders as $tender) {
-            if ((int) ($tender['analysisId'] ?? 0) === $analysis->id && is_array($tender['state'] ?? null)) {
-                return $tender['state'];
-            }
-            if (!$byName && trim((string) ($tender['state']['tenderName'] ?? '')) === trim($analysis->title)) {
-                $byName = $tender['state'];
-            }
+        $tenders = array_filter(is_array($bundle['allTenders'] ?? null) ? $bundle['allTenders'] : [], fn ($t) => is_array($t['state'] ?? null));
+        $linked = array_values(array_filter($tenders, fn ($t) => (int) ($t['analysisId'] ?? 0) === $analysis->id))
+            ?: array_slice(array_values(array_filter($tenders, fn ($t) => trim((string) ($t['state']['tenderName'] ?? '')) === trim($analysis->title))), 0, 1);
+        if (!$linked) {
+            return null;
         }
 
-        return $byName;
+        $byLot = [];
+        foreach ($linked as $tender) {
+            $lot = trim((string) ($tender['lot'] ?? ''));
+            if ($lot === '' || isset($byLot[$lot])) {
+                continue;
+            }
+            $pricing = OfferPricing::fromTenderState($tender['state']);
+            $byLot[$lot] = [
+                'lot' => $lot,
+                'label' => 'Lot '.$lot,
+                'sections' => array_merge([], ...array_column($pricing['lots'], 'sections')),
+                'net' => $pricing['net'],
+                'vat_rate' => $pricing['vat_rate'],
+            ];
+        }
+        // Najnoviji tender bez lota znači da je predmjer prebačen kao cjelina.
+        if (!$byLot) {
+            return OfferPricing::fromTenderState($linked[0]['state']);
+        }
+        ksort($byLot, SORT_NATURAL);
+
+        return ['name' => $analysis->title, 'vat_rate' => reset($byLot)['vat_rate'], 'lots' => array_values($byLot)];
     }
 }

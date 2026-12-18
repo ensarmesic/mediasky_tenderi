@@ -53,28 +53,37 @@ final class TdAnnexes
         });
     }
 
-    /** Tekst važećeg obrasca za cijenu (svi lotovi redom), bez obrazaca koje je izmjena stavila van snage. */
-    public function priceFormText(int $analysisId): string
+    /**
+     * Tekst dokumentacije za provjere bez AI-a.
+     *
+     * @return array{text: string, price_forms: string, annexes: list<array>} cijeli tekst, tekst važećih obrazaca
+     *               za cijenu (svi lotovi redom) i prilozi bez onih koje je izmjena stavila van snage
+     */
+    public function read(int $analysisId): array
     {
         $documents = TenderDocument::where('analysis_id', $analysisId)
             ->whereIn('role', [TenderDocument::ROLE_TD, TenderDocument::ROLE_AMENDMENT])
             ->orderByRaw("case when role = 'td' then 0 else 1 end")->orderBy('id')->get();
         $found = self::markReplaced($documents->map(fn ($d) => ['name' => $d->original_name, 'role' => $d->role, 'annexes' => $this->forDocument($d)['annexes'] ?? []])->all());
-        $text = '';
+        $out = ['text' => '', 'price_forms' => '', 'annexes' => []];
         foreach ($documents as $i => $document) {
-            $forms = array_filter($found[$i]['annexes'], fn ($a) => empty($a['replaced_by']) && preg_match('/cijen|predmjer|predračun/iu', $a['title']));
-            if (!$forms) {
+            if ($this->forDocument($document) === null) {
                 continue;
             }
-            $pages = (new Parser())->parseFile(Storage::disk('local')->path($document->path))->getPages();
-            foreach ($forms as $form) {
-                foreach (array_slice($pages, $form['from'] - 1, $form['to'] - $form['from'] + 1) as $page) {
-                    $text .= $page->getText()."\n";
+            $pages = array_map(fn ($page) => (string) $page->getText(), (new Parser())->parseFile(Storage::disk('local')->path($document->path))->getPages());
+            $out['text'] .= implode("\n", $pages)."\n";
+            foreach ($found[$i]['annexes'] as $annex) {
+                if (!empty($annex['replaced_by'])) {
+                    continue;
+                }
+                $out['annexes'][] = $annex;
+                if (preg_match('/cijen|predmjer|predračun/iu', $annex['title'])) {
+                    $out['price_forms'] .= implode("\n", array_slice($pages, $annex['from'] - 1, $annex['to'] - $annex['from'] + 1))."\n";
                 }
             }
         }
 
-        return $text;
+        return $out;
     }
 
     /**

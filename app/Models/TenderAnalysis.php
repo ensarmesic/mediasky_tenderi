@@ -164,7 +164,7 @@ class TenderAnalysis extends Model
     {
         $result = $this->result ?? [];
         // Tehnički zahtjevi bez dokaza uz ponudu (za izvođenje) ne ulaze u spremnost; isto pravilo u analysis.js.
-        $requirements = array_filter($result['requirements'] ?? [], fn ($r) => ($r['category'] ?? '') !== 'technical_specification' || ($r['evidence_stage'] ?? '') === 'with_offer');
+        $requirements = array_filter($result['requirements'] ?? [], fn ($r) => !\App\Services\TenderAi\TenderAnalysisSchema::isExecution($r));
         $progress = $this->progress ?? [];
         $done = 0;
         foreach (array_keys($requirements) as $index) {

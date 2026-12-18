@@ -8,6 +8,7 @@ use App\Services\Offers\TdAnnexes;
 use App\Services\TenderAi\AiUsage;
 use App\Services\TenderAi\AmendmentDiff;
 use App\Services\TenderAi\AnalysisRevision;
+use App\Services\TenderAi\DocumentCheck;
 use App\Services\TenderAi\ItemCheck;
 use App\Services\TenderAi\TenderAiClient;
 use App\Services\TenderAi\TenderAiException;
@@ -53,7 +54,7 @@ class AnalyzeTenderJob implements ShouldQueue
             // Razlike koje je aplikacija primijenila na prethodnu analizu (AnalysisRevision).
             $applied = $data['_revision'] ?? null;
             unset($data['_revision']);
-            $data = $this->checkItems($analysis, $data);
+            $data = $this->checkAgainstDocuments($analysis, $data);
             $title = trim($data['overview']['title'] ?? '');
 
             // Ponovna analiza nakon izmjene TD (ili "Ponovi analizu"): šta se promijenilo, a označene stavke
@@ -89,6 +90,7 @@ class AnalyzeTenderJob implements ShouldQueue
                 'completed_at' => now(),
             ])->save();
         } catch (TenderAiException $e) {
+            AiUsage::recordFailed($e, 'analysis', $analysis->user_id, $analysis->id);
             $this->markFailed($analysis, $e->errorCode, $e->userMessage());
 
             return;
@@ -101,13 +103,15 @@ class AnalyzeTenderJob implements ShouldQueue
 
     }
 
-    /** Provjera količina prema PDF-u. Analiza je već plaćena, pa je greška u provjeri ne smije oboriti. */
-    private function checkItems(TenderAnalysis $analysis, array $data): array
+    /** Provjera količina, roka i priloga prema PDF-u. Analiza je već plaćena, pa je greška u provjeri ne smije oboriti. */
+    private function checkAgainstDocuments(TenderAnalysis $analysis, array $data): array
     {
         try {
-            return ItemCheck::annotate($data, app(TdAnnexes::class)->priceFormText($analysis->id));
+            $source = app(TdAnnexes::class)->read($analysis->id);
+
+            return ItemCheck::annotate(DocumentCheck::annotate($data, $source['text'], $source['annexes']), $source['price_forms']);
         } catch (\Throwable $e) {
-            Log::warning('Provjera predmjera nije urađena', ['analysis' => $analysis->id, 'error' => $e->getMessage()]);
+            Log::warning('Provjera analize prema PDF-u nije urađena', ['analysis' => $analysis->id, 'error' => $e->getMessage()]);
 
             return $data;
         }

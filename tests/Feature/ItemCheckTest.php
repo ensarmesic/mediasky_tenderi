@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\TenderAi\DocumentCheck;
 use App\Services\TenderAi\ItemCheck;
 use App\Services\TenderAi\TenderAnalysisSchema;
 use Tests\TestCase;
@@ -46,5 +47,27 @@ class ItemCheckTest extends TestCase
 
         $this->assertSame([], ItemCheck::annotate($result, '')['notes']);
         $this->assertSame([], ItemCheck::annotate($result, self::FORM)['notes']);
+    }
+
+    public function test_document_check_finds_wrong_deadline_lots_and_missing_annex(): void
+    {
+        $text = str_repeat('Tekst tenderske dokumentacije. ', 100).'Krajnji rok je 19. 10. 2026. godine';
+        $annexes = [['number' => '1', 'title' => 'Obavještenje', 'kind' => 'info'], ['number' => '5', 'title' => 'Izjava', 'kind' => 'form'], ['number' => '10', 'title' => 'Sadržaj ponude', 'kind' => 'form']];
+        $analysis = fn (string $date, string $lot2, string $document) => TenderAnalysisSchema::normalize([
+            'overview' => ['estimated_value' => '60.000 KM', 'lots' => [['estimated_value' => '20.000,00 KM'], ['estimated_value' => $lot2]]],
+            'deadlines' => [['kind' => 'submission', 'date_iso' => $date]],
+            'required_documents' => [['name' => 'Izjava (Aneks 5)'], ['name' => $document]],
+        ]);
+
+        $this->assertSame([], DocumentCheck::annotate($analysis('2026-10-19', '40.000,00 KM', 'Sadržaj (Prilog br. 10)'), $text, $annexes)['notes']);
+
+        $note = DocumentCheck::annotate($analysis('2026-10-09', '30.000,00 KM', 'Sadržaj'), $text, $annexes)['notes'][0];
+        $this->assertStringContainsString('09.10.2026. ne piše', $note);
+        $this->assertStringContainsString('50.000,00 KM', $note);
+        $this->assertStringContainsString('Prilog 10 (Sadržaj ponude)', $note);
+        $this->assertStringNotContainsString('Prilog 5', $note);
+
+        // Skeniran dokument bez teksta: bez lažnog nalaza o roku.
+        $this->assertSame([], DocumentCheck::annotate($analysis('2026-10-09', '40.000,00 KM', 'Aneks 10'), '', [])['notes']);
     }
 }

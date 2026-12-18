@@ -62,6 +62,7 @@ class AnswerTenderQuestionJob implements ShouldQueue
                 'cost_usd' => (float) $question->analysis->cost_usd + $result->costUsd,
             ])->save();
         } catch (TenderAiException $e) {
+            AiUsage::recordFailed($e, 'question', $question->user_id, $question->analysis_id);
             $question->forceFill(['status' => 'failed', 'error_message' => $e->userMessage()])->save();
         } catch (\Throwable $e) {
             Log::error('Odgovor na pitanje nije uspio', ['question' => $question->id, 'exception' => $e]);

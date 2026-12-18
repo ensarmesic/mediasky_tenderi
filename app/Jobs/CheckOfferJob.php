@@ -59,6 +59,7 @@ class CheckOfferJob implements ShouldQueue
                 'cost_usd' => (float) $analysis->cost_usd + $result->costUsd,
             ])->save();
         } catch (TenderAiException $e) {
+            AiUsage::recordFailed($e, 'offer_check', $check->user_id, $check->analysis_id);
             $this->markFailed($check, $e->userMessage());
         } catch (\Throwable $e) {
             Log::error('Provjera ponude nije uspjela', ['check' => $check->id, 'exception' => $e]);

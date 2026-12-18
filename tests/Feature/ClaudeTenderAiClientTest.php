@@ -267,8 +267,24 @@ class ClaudeTenderAiClientTest extends TestCase
                 $this->fail("Očekivana greška {$expected}");
             } catch (TenderAiException $e) {
                 $this->assertSame($expected, $e->errorCode, "Slučaj {$expected}");
+                // Naplaćeni su samo zahtjevi na koje je Claude odgovorio.
+                $this->assertSame(in_array($expected, ['refused', 'truncated', 'invalid_output'], true), $e->paid !== null, "Trošak {$expected}");
             }
         }
+    }
+
+    public function test_unusable_paid_answer_is_logged_as_cost_and_kept(): void
+    {
+        $analysis = $this->analysisWithDocuments();
+        $analysis->documents()->update(['anthropic_file_id' => 'file_existing', 'anthropic_expires_at' => now()->addDays(30)]);
+        $analysis->forceFill(['status' => TenderAnalysis::STATUS_QUEUED])->save();
+
+        (new \App\Jobs\AnalyzeTenderJob($analysis->id))->handle($this->client([$this->sse(['{"overview":'], 'max_tokens')]));
+
+        $this->assertSame('truncated', $analysis->fresh()->error_code);
+        $this->assertGreaterThan(0, \App\Services\TenderAi\AiUsage::total());
+        $files = Storage::disk('local')->files('ai-neuspjelo');
+        $this->assertSame('{"overview":', Storage::disk('local')->get($files[0]));
     }
 
     public function test_decode_json_object_tolerates_fences_and_surrounding_text(): void
@@ -276,6 +292,8 @@ class ClaudeTenderAiClientTest extends TestCase
         $this->assertSame(['a' => 1], ClaudeTenderAiClient::decodeJsonObject('{"a":1}'));
         $this->assertSame(['a' => 1], ClaudeTenderAiClient::decodeJsonObject("```json\n{\"a\":1}\n```"));
         $this->assertSame(['a' => ['b' => '}']], ClaudeTenderAiClient::decodeJsonObject('Evo analize: {"a":{"b":"}"}} Kraj.'));
+        // Novi red unutar teksta i zarez viška ne smiju baciti plaćenu analizu; zarez i zagrada u tekstu ostaju.
+        $this->assertSame(['a' => "x\ny, ]", 'b' => [1]], ClaudeTenderAiClient::decodeJsonObject("{\"a\": \"x\ny, ]\", \"b\": [1, ], }"));
         $this->assertNull(ClaudeTenderAiClient::decodeJsonObject('ovo nije json'));
         $this->assertNull(ClaudeTenderAiClient::decodeJsonObject('[1,2]'));
     }

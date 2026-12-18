@@ -480,7 +480,7 @@
           if (!page.rotate) {
             const lines = textLines(await page.getTextContent());
             const verticals = await verticalLines(page, pdfjs.OPS).catch(() => []);
-            detectFields(lines, partValues(data, part.lot), part.lot ? [] : data.categories || [], verticals, data.lots).forEach((f) => addField(info, fit(f)));
+            detectFields(lines, partValues(data, part.lot), (part.lot ? data.lot_categories?.[part.lot] : data.categories) || [], verticals, data.lots).forEach((f) => addField(info, fit(f)));
           }
           layer.addEventListener("pointerdown", (event) => {
             if (event.target !== layer) return;
