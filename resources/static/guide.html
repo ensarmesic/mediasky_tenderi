@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/app-shell.css?v=20261218-3" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261218-4" />
 </head>
 <body class="tk-app" data-page="guide">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
@@ -36,7 +36,7 @@
         <section class="tk-card tk-card-body" id="pocetak" data-title="Prvi tender korak po korak">
           <h2>Prvi tender korak po korak</h2>
           <ol class="tk-guide-steps">
-            <li><strong>Upišite podatke firme.</strong> Na stranici <a href="/firma">Firma</a> popunite naziv, ID broj, žiro račun, kontakt i ovlašteno lice. Radi se jednom, a podaci se poslije sami upisuju u obrasce.</li>
+            <li><strong>Upišite podatke firme.</strong> Ovo radi administrator. Na stranici <a href="/firma">Firma</a> popunite naziv, ID broj, žiro račun, kontakt i ovlašteno lice. Radi se jednom, a podaci se poslije sami upisuju u obrasce.</li>
             <li><strong>Ubacite dokumentaciju.</strong> Na stranici <a href="/analize">Analiza tendera</a> dodajte PDF tenderske dokumentacije i kliknite <b>Analiziraj dokumentaciju</b>. Traje nekoliko minuta.</li>
             <li><strong>Pregledajte rezultat.</strong> Prvo kartice <b>Rokovi</b> i <b>Rizici</b>, pa <b>Uslovi</b>. Tu vidite možete li i isplati li se učestvovati.</li>
             <li><strong>Prikupite dokumente.</strong> U karticama <b>Uslovi</b> i <b>Dokumenti za ponudu</b> označavajte šta je spremno.</li>
@@ -197,12 +197,13 @@
           <ol>
             <li>Na kartici Pregled postavite <b>Status tendera</b> na „Ponuda predata“ i upišite vrijednost ponude.</li>
             <li>Kad dobijete zapisnik o otvaranju, ubacite ga u karticu <b>Otvaranje ponuda</b>. Vidite sve cijene, svoje mjesto i razliku do najniže.</li>
-            <li>Na kraju postavite „Dobijeno“ ili „Nije dobijeno“. Dobijen tender se dodaje u reference firme, a datume i potvrdu dopunite nakon izvođenja.</li>
+            <li>Na kraju postavite „Dobijeno“ ili „Nije dobijeno“. Dobijen tender se dodaje u reference firme, a datume i potvrdu administrator dopunjava nakon izvođenja.</li>
           </ol>
         </section>
 
         <section class="tk-card tk-card-body" id="firma" data-title="Stranica Firma">
           <h2>Stranica Firma</h2>
+          <p>Podaci su isti za sve korisnike. Unosi ih i mijenja <b>samo administrator</b>, a ostali ih vide i mogu preuzeti dokumente. Ako nešto nije tačno, javite administratoru.</p>
           <ul>
             <li><b>Podaci firme:</b> koriste se u svim obrascima. Kad se nešto promijeni, ispravite odmah.</li>
             <li><b>Dokumenti:</b> arhiva uvjerenja, certifikata i rješenja, do 20 MB po fajlu. Upišite datum izdavanja da aplikacija prati kad ističu.</li>

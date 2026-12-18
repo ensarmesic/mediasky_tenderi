@@ -1092,7 +1092,7 @@
       ${annexesCard() || '<section class="tk-card tk-card-body tk-small tk-muted">Tenderska dokumentacija nema dokumenata iz kojih se mogu izdvojiti prilozi.</section>'}
       </div>
       <aside class="tk-stack" style="gap:20px">
-        ${missing.length ? `<div class="tk-alert tk-alert-warning">${ICONS.alert}<div><strong>Podaci firme nisu potpuni</strong>Nedostaje: ${missing.map((k) => escapeHtml(o.profile_labels?.[k] || k)).join(", ")}. <a href="/firma">Dopunite podatke firme</a>.</div></div>` : ""}
+        ${missing.length ? `<div class="tk-alert tk-alert-warning">${ICONS.alert}<div><strong>Podaci firme nisu potpuni</strong>Nedostaje: ${missing.map((k) => escapeHtml(o.profile_labels?.[k] || k)).join(", ")}. Unosi ih administrator na stranici <a href="/firma">Firma</a>.</div></div>` : ""}
         <section class="tk-card tk-card-body tk-stack" style="gap:12px">
           <div class="tk-card-title">Cijene iz kalkulatora</div>
           ${calc ? `<div class="tk-small">Povezana kalkulacija: <b>${escapeHtml(calc.tender_name || "tender")}</b></div>
@@ -1183,7 +1183,7 @@
         pipeline_note: f.pipeline_note.value,
       } });
       Object.assign(state.analysis, { pipeline_status: data.analysis.pipeline_status, offer_value: data.analysis.offer_value, pipeline_note: f.pipeline_note.value });
-      showToast(data.reference_created ? "Status je sačuvan, a tender je dodan u reference firme. Datume i potvrdu dopunite na stranici Firma nakon izvršenja." : "Status tendera je sačuvan.", "success", data.reference_created ? 6000 : 2600);
+      showToast(data.reference_created ? "Status je sačuvan, a tender je dodan u reference firme. Nakon izvršenja administrator dopunjava datume i potvrdu na stranici Firma." : "Status tendera je sačuvan.", "success", data.reference_created ? 6000 : 2600);
     } catch (error) {
       showToast(error.message, "error");
     }

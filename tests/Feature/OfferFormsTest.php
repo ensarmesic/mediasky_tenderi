@@ -193,9 +193,38 @@ class OfferFormsTest extends TestCase
         $this->withSession(['user_id' => $user->id])->postJson('/api/price-history/suggest', ['items' => 'x'])->assertStatus(422);
     }
 
+    public function test_company_data_is_shared_and_only_admin_changes_it(): void
+    {
+        $admin = $this->user(true, 'sef');
+        $user = $this->user();
+        $this->withSession(['user_id' => $admin->id]);
+        $this->putJson('/api/company/profile', ['name' => 'Firma d.o.o.'])->assertOk();
+        $doc = $this->postJson('/api/company/documents', ['title' => 'ISO 9001', 'type' => 'iso'])->assertCreated()->json('document.id');
+        $reference = ['client' => 'Grad', 'subject' => 'Kanal', 'contract_type' => 'works', 'value' => 100];
+        $ref = $this->postJson('/api/company/references', $reference)->assertCreated()->json('reference.id');
+
+        // Običan korisnik vidi isto što je administrator unio.
+        $this->withSession(['user_id' => $user->id]);
+        $this->getJson('/api/company/profile')->assertOk()->assertJsonPath('profile.name', 'Firma d.o.o.');
+        $this->getJson('/api/company/documents')->assertOk()->assertJsonPath('items.0.title', 'ISO 9001');
+        $this->getJson('/api/company/references')->assertOk()->assertJsonPath('items.0.subject', 'Kanal');
+
+        // Ali ništa ne može promijeniti.
+        $this->putJson('/api/company/profile', ['name' => 'Druga'])->assertForbidden();
+        $this->postJson('/api/company/documents', ['title' => 'X', 'type' => 'iso'])->assertForbidden();
+        $this->postJson("/api/company/documents/$doc", ['title' => 'X', 'type' => 'iso'])->assertForbidden();
+        $this->deleteJson("/api/company/documents/$doc")->assertForbidden();
+        $this->postJson('/api/company/references', $reference)->assertForbidden();
+        $this->putJson("/api/company/references/$ref", $reference)->assertForbidden();
+        $this->deleteJson("/api/company/references/$ref")->assertForbidden();
+        $this->getJson('/api/company/profile')->assertJsonPath('profile.name', 'Firma d.o.o.');
+        $this->getJson('/api/company/documents')->assertJsonCount(1, 'items');
+        $this->getJson('/api/company/references')->assertJsonCount(1, 'items');
+    }
+
     public function test_company_profile_documents_and_references(): void
     {
-        $user = $this->user();
+        $user = $this->user(true);
         $session = $this->withSession(['user_id' => $user->id]);
 
         $session->putJson('/api/company/profile', ['name' => 'Firma d.o.o.', 'email' => 'ne-valja'])->assertStatus(422)->assertJsonPath('field', 'email');

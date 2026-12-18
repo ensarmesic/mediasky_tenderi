@@ -16,7 +16,8 @@
     unknown: ["Bez roka", ""],
   };
 
-  const state = { profile: {}, fields: {}, documents: [], types: [], references: [], contractTypes: {} };
+  // Podaci su zajednički za cijelu firmu: mijenja ih administrator, ostali ih samo gledaju.
+  const state = { canEdit: false, profile: {}, fields: {}, documents: [], types: [], references: [], contractTypes: {} };
   const panels = {
     profil: document.getElementById("panel-profil"),
     dokumenti: document.getElementById("panel-dokumenti"),
@@ -55,19 +56,20 @@
     const filled = keys.filter((k) => String(state.profile[k] ?? "").trim() !== "").length;
     const percent = keys.length ? Math.round((filled / keys.length) * 100) : 0;
     panels.profil.innerHTML = `
+      ${state.canEdit ? "" : `<div class="tk-alert" style="margin-bottom:16px">${ICONS.info}<div><strong>Podatke firme uređuje administrator</strong>Isti podaci važe za sve korisnike i koriste se u svim obrascima. Ako nešto nije tačno, javite administratoru.</div></div>`}
       ${missing.length ? `<div class="tk-alert tk-alert-warning" style="margin-bottom:16px">${ICONS.alert}<div><strong>Za obrasce nedostaje još:</strong>${missing.map((k) => escapeHtml(state.fields[k] || k)).join(", ")}</div></div>` : ""}
       <form class="tk-card" id="profileForm">
-        <div class="tk-card-body tk-form-grid">
+        <fieldset class="tk-card-body tk-form-grid tk-plain-fieldset"${state.canEdit ? "" : " disabled"}>
           ${GROUPS.map(([title, keys]) => `<div class="tk-fieldset-title">${escapeHtml(title)}</div>${keys.map(input).join("")}`).join("")}
-        </div>
-        <div class="tk-dialog-actions tk-sticky-actions">
+        </fieldset>
+        ${state.canEdit ? `<div class="tk-dialog-actions tk-sticky-actions">
           <div class="tk-fill-status" title="Popunjena polja podataka firme">
             <div class="tk-progress" style="width:120px"><span style="width:${percent}%"></span></div>
             <span class="tk-small"><strong>${filled}/${keys.length}</strong> polja popunjeno</span>
           </div>
           <span class="tk-small tk-muted tk-fill-note">Podaci se koriste u svim obrascima (izjave, obrazac za ponudu, obrazac za cijenu).</span>
           <button type="submit" class="tk-btn tk-btn-primary">Sačuvaj podatke</button>
-        </div>
+        </div>` : ""}
       </form>`;
   }
 
@@ -111,16 +113,16 @@
         <td class="tk-nowrap">${until}</td>
         <td><span class="tk-badge ${cls}">${label}</span></td>
         <td class="tk-nowrap">${d.has_file ? `<a class="tk-btn tk-btn-sm" href="/api/company/documents/${d.id}/file">${ICONS.download}<span>${escapeHtml(formatBytes(d.size))}</span></a>` : '<span class="tk-small tk-muted">bez fajla</span>'}</td>
-        <td class="tk-num tk-nowrap"><button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-edit-doc="${d.id}">Uredi</button><button type="button" class="tk-icon-btn" data-delete-doc="${d.id}" aria-label="Obriši">${ICONS.trash}</button></td>
+        <td class="tk-num tk-nowrap">${state.canEdit ? `<button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-edit-doc="${d.id}">Uredi</button><button type="button" class="tk-icon-btn" data-delete-doc="${d.id}" aria-label="Obriši">${ICONS.trash}</button>` : ""}</td>
       </tr>`;
     }).join("");
     panels.dokumenti.innerHTML = `
       ${attention ? `<div class="tk-alert tk-alert-warning" style="margin-bottom:16px">${ICONS.clock}<div><strong>${attention} ${window.Tk.plural(attention, "dokument treba", "dokumenta trebaju", "dokumenata treba")} obnoviti</strong>Uvjerenja iz čl. 45 ZJN koja dostavlja izabrani ponuđač ne smiju biti starija od tri mjeseca od dana dostavljanja ponude (čl. 72 st. (3) ZJN).</div></div>` : ""}
       <section class="tk-card">
         <div class="tk-card-head"><div><div class="tk-card-title">Arhiva dokumenata</div><div class="tk-card-sub">Uvjerenja, certifikati, izvod iz registra, potvrde o referencama</div></div>
-          <button type="button" class="tk-btn tk-btn-primary" data-new-doc>${ICONS.upload}<span>Dodaj dokument</span></button></div>
+          ${state.canEdit ? `<button type="button" class="tk-btn tk-btn-primary" data-new-doc>${ICONS.upload}<span>Dodaj dokument</span></button>` : '<span class="tk-small tk-muted">Uređuje administrator</span>'}</div>
         ${state.documents.length ? `<div class="tk-table-wrap"><table class="tk-table"><thead><tr><th>Dokument</th><th>Izdat</th><th>Može se koristiti do</th><th>Status</th><th>Fajl</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-          : `<div class="tk-empty"><span class="tk-empty-icon">${ICONS.file}</span><strong>Arhiva je prazna</strong><span>Dodajte uvjerenja i certifikate: aplikacija će pratiti rokove i upariti ih s uslovima iz tendera.</span></div>`}
+          : `<div class="tk-empty"><span class="tk-empty-icon">${ICONS.file}</span><strong>Arhiva je prazna</strong><span>${state.canEdit ? "Dodajte uvjerenja i certifikate" : "Administrator dodaje uvjerenja i certifikate"}: aplikacija će pratiti rokove i upariti ih s uslovima iz tendera.</span></div>`}
       </section>`;
   }
 
@@ -210,7 +212,7 @@
       <td class="tk-num tk-strong">${money(r.value)}<div class="tk-small tk-muted">${r.value_includes_vat ? "sa PDV-om" : "bez PDV-a"}</div></td>
       <td class="tk-nowrap">${r.completed_at ? escapeHtml(formatDate(r.completed_at)) : '<span class="tk-muted">u toku</span>'}</td>
       <td>${r.has_confirmation ? `<span class="tk-badge tk-badge-success no-dot">${escapeHtml(r.document_title || "Potvrda")}</span>` : '<span class="tk-badge tk-badge-warning no-dot">Nema potvrde</span>'}</td>
-      <td class="tk-num tk-nowrap"><button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-edit-ref="${r.id}">Uredi</button><button type="button" class="tk-icon-btn" data-delete-ref="${r.id}" aria-label="Obriši">${ICONS.trash}</button></td>
+      <td class="tk-num tk-nowrap">${state.canEdit ? `<button type="button" class="tk-btn tk-btn-ghost tk-btn-sm" data-edit-ref="${r.id}">Uredi</button><button type="button" class="tk-icon-btn" data-delete-ref="${r.id}" aria-label="Obriši">${ICONS.trash}</button>` : ""}</td>
     </tr>`).join("");
     panels.reference.innerHTML = `
       <div class="tk-grid tk-grid-3" style="margin-bottom:16px">
@@ -220,9 +222,9 @@
       </div>
       <section class="tk-card">
         <div class="tk-card-head"><div><div class="tk-card-title">Izvršeni ugovori</div><div class="tk-card-sub">Reference se mogu tražiti za radove do 5, a za robe i usluge do 3 godine unazad (čl. 49 do 51 ZJN)</div></div>
-          <button type="button" class="tk-btn tk-btn-primary" data-new-ref>${ICONS.note}<span>Dodaj referencu</span></button></div>
+          ${state.canEdit ? `<button type="button" class="tk-btn tk-btn-primary" data-new-ref>${ICONS.note}<span>Dodaj referencu</span></button>` : '<span class="tk-small tk-muted">Uređuje administrator</span>'}</div>
         ${state.references.length ? `<div class="tk-table-wrap"><table class="tk-table"><thead><tr><th>Predmet i naručilac</th><th>Vrsta</th><th class="tk-num">Vrijednost</th><th>Završeno</th><th>Potvrda</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-          : `<div class="tk-empty"><span class="tk-empty-icon">${ICONS.list}</span><strong>Još nema referenci</strong><span>Unesite izvršene ugovore: Claude ih koristi u procjeni da li ispunjavate uslove tendera.</span></div>`}
+          : `<div class="tk-empty"><span class="tk-empty-icon">${ICONS.list}</span><strong>Još nema referenci</strong><span>${state.canEdit ? "Unesite izvršene ugovore" : "Administrator unosi izvršene ugovore"}: Claude ih koristi u procjeni da li ispunjavate uslove tendera.</span></div>`}
       </section>`;
   }
 
@@ -314,7 +316,9 @@
     renderReferences();
   }
 
-  Promise.all([loadProfile(), loadDocuments(), loadReferences()])
+  window.Tk.me()
+    .then((user) => { state.canEdit = Boolean(user.is_admin); })
+    .then(() => Promise.all([loadProfile(), loadDocuments(), loadReferences()]))
     .catch((error) => showToast(error.message, "error", 5000));
   selectTab(window.location.hash.slice(1));
   window.addEventListener("hashchange", () => selectTab(window.location.hash.slice(1)));

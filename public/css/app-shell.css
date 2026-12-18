@@ -1762,3 +1762,7 @@ body.tk-app .tk-guide-body > section > :last-child { margin-bottom: 0; }
   .tk-guide-body h2, .tk-guide-faq dt { break-after: avoid; }
   .tk-guide-body li, .tk-guide-body tr { break-inside: avoid; }
 }
+
+/* Grupa polja koju za obične korisnike zaključava atribut disabled. */
+.tk-plain-fieldset { border: 0; margin: 0; min-width: 0; }
+body.tk-app .tk-plain-fieldset:disabled input { background: var(--tk-surface-3); color: var(--tk-text); opacity: 1; cursor: default; }

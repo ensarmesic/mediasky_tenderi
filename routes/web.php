@@ -67,19 +67,19 @@ Route::prefix('api/me')->middleware('session.user')->controller(CompanyControlle
     Route::put('/notifications', 'saveNotifications');
 });
 
-// Firma: podaci, arhiva dokumenata, reference
+// Firma: zajednički podaci, arhiva dokumenata i reference. Svi čitaju, mijenja samo administrator.
 Route::prefix('api/company')->middleware('session.user')->controller(CompanyController::class)->group(function () {
     Route::get('/profile', 'profile');
-    Route::put('/profile', 'saveProfile');
+    Route::put('/profile', 'saveProfile')->middleware('session.user:admin');
     Route::get('/documents', 'documents');
-    Route::post('/documents', 'storeDocument');
-    Route::post('/documents/{id}', 'updateDocument')->whereNumber('id');
-    Route::delete('/documents/{id}', 'destroyDocument')->whereNumber('id');
+    Route::post('/documents', 'storeDocument')->middleware('session.user:admin');
+    Route::post('/documents/{id}', 'updateDocument')->whereNumber('id')->middleware('session.user:admin');
+    Route::delete('/documents/{id}', 'destroyDocument')->whereNumber('id')->middleware('session.user:admin');
     Route::get('/documents/{id}/file', 'downloadDocument')->whereNumber('id');
     Route::get('/references', 'references');
-    Route::post('/references', 'saveReference');
-    Route::put('/references/{id}', 'saveReference')->whereNumber('id');
-    Route::delete('/references/{id}', 'destroyReference')->whereNumber('id');
+    Route::post('/references', 'saveReference')->middleware('session.user:admin');
+    Route::put('/references/{id}', 'saveReference')->whereNumber('id')->middleware('session.user:admin');
+    Route::delete('/references/{id}', 'destroyReference')->whereNumber('id')->middleware('session.user:admin');
 });
 
 // Obrasci za ponudu (Word)
