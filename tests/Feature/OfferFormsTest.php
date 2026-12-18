@@ -144,7 +144,7 @@ class OfferFormsTest extends TestCase
         $analysis = $this->analysis($user);
 
         $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/forms")->assertOk()->assertJsonPath('calculator', null);
-        $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}/forms")->assertNotFound();
+        $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}/forms")->assertOk();
         $this->flushSession();
         $this->getJson("/api/analyses/{$analysis->id}/forms")->assertUnauthorized();
 
@@ -159,6 +159,36 @@ class OfferFormsTest extends TestCase
         $this->assertStringContainsString('hiljadupedesettri + 00/100 KM', $text);
 
         $this->withSession(['user_id' => $user->id])->postJson('/api/price-form', ['tender' => ['rows' => []]])->assertStatus(422);
+    }
+
+    public function test_colleagues_see_calculations_and_forms_use_them_when_own_prices_are_missing(): void
+    {
+        $ana = $this->user(false, 'ana');
+        $ivo = $this->user(false, 'ivo');
+        $this->profile();
+        $analysis = $this->analysis($ana);
+        $tender = fn (string $id, string $price) => ['id' => $id, 'analysisId' => $analysis->id, 'updatedAt' => '2026-12-18T10:00:00Z', 'state' => [
+            'tenderName' => 'Kanal', 'vatRate' => '17', 'categories' => ['Radovi'], 'categoryDiscounts' => ['Radovi' => '10'],
+            'rows' => [['category' => 'Radovi', 'description' => 'Iskop', 'unit' => 'm3', 'qty' => '10', 'price' => $price]],
+        ]];
+        $save = fn (User $u, array $tenders) => $this->withSession(['user_id' => $u->id])->putJson('/api/state', ['allTenders' => $tenders, 'rows' => []])->assertOk();
+        $save($ana, [$tender('t-1', '100')]);
+
+        $this->withSession(['user_id' => $ivo->id])->getJson('/api/shared-tenders')->assertOk()->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.owner', 'ana')->assertJsonPath('items.0.net', 900);
+        $this->getJson("/api/shared-tenders/{$ana->id}/t-1")->assertOk()->assertJsonPath('state.rows.0.price', '100')->assertJsonPath('lots.0.sections.0.net', 900);
+        $this->getJson("/api/shared-tenders/{$ana->id}/nema")->assertNotFound();
+        $this->getJson("/api/analyses/{$analysis->id}/forms")->assertJsonPath('calculator.owner', 'ana')->assertJsonPath('calculator.lots.0.net', 900);
+
+        // Prazna vlastita kalkulacija ne sakriva koleginu, a vlastite cijene imaju prednost.
+        $save($ivo, [$tender('t-2', '')]);
+        $this->getJson("/api/analyses/{$analysis->id}/forms")->assertJsonPath('calculator.owner', 'ana');
+        $save($ivo, [$tender('t-2', '50')]);
+        $this->getJson("/api/analyses/{$analysis->id}/forms")->assertJsonPath('calculator.owner', null)->assertJsonPath('calculator.lots.0.net', 450);
+        $this->withSession(['user_id' => $ana->id])->getJson('/api/shared-tenders')->assertJsonCount(1, 'items')->assertJsonPath('items.0.owner', 'ivo');
+
+        $this->flushSession();
+        $this->getJson('/api/shared-tenders')->assertUnauthorized();
     }
 
     public function test_price_history_suggests_similar_items(): void

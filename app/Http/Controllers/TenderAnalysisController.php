@@ -44,13 +44,18 @@ class TenderAnalysisController extends Controller
         return $request->attributes->get('user');
     }
 
-    private function findAnalysis(Request $request, int|string $id): TenderAnalysis
+    /** Tenderi su zajednički: svaki prijavljeni korisnik vidi svaku analizu i radi na njoj. */
+    private function findAnalysis(int|string $id): TenderAnalysis
+    {
+        return TenderAnalysis::with('user')->findOrFail($id);
+    }
+
+    /** Brisanje je trajno, pa ga smije samo onaj ko je napravio analizu ili administrator. */
+    private function canDelete(Request $request, TenderAnalysis $analysis): bool
     {
         $user = $this->user($request);
-        $analysis = TenderAnalysis::with('user')->find($id);
-        abort_if(!$analysis || (!$user->is_admin && $analysis->user_id !== $user->id && !$analysis->isAssignedTo($user->id)), 404);
 
-        return $analysis;
+        return $user->is_admin || $analysis->user_id === $user->id;
     }
 
     private function aiMeta(): array
@@ -64,9 +69,7 @@ class TenderAnalysisController extends Controller
 
     public function index(Request $request)
     {
-        $user = $this->user($request);
         $items = TenderAnalysis::with(['user', 'latestOfferCheck'])->withCount('documents')
-            ->when(!$user->is_admin, fn ($q) => $q->where('user_id', $user->id))
             ->orderByDesc('id')
             ->limit(500)
             ->get()
@@ -78,7 +81,7 @@ class TenderAnalysisController extends Controller
     public function overview(Request $request)
     {
         $user = $this->user($request);
-        $base = TenderAnalysis::query()->when(!$user->is_admin, fn ($q) => $q->where('user_id', $user->id));
+        $base = TenderAnalysis::query();
 
         $upcoming = (clone $base)->with(['user', 'latestOfferCheck'])->withCount('documents')
             ->where('status', TenderAnalysis::STATUS_COMPLETED)
@@ -248,7 +251,7 @@ class TenderAnalysisController extends Controller
      */
     public function amend(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         if ($analysis->status !== TenderAnalysis::STATUS_COMPLETED || !$analysis->result) {
             return $this->error('analysis_not_ready', 'Izmjena se može dodati samo završenoj analizi.', 409);
         }
@@ -278,7 +281,7 @@ class TenderAnalysisController extends Controller
     /** Zapisnik o otvaranju ponuda: zamjenjuje raniji zapisnik i pokreće čitanje. */
     public function storeOpening(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         if ($analysis->status !== TenderAnalysis::STATUS_COMPLETED) {
             return $this->error('analysis_not_ready', 'Zapisnik se može dodati kad je analiza završena.', 409);
         }
@@ -303,7 +306,7 @@ class TenderAnalysisController extends Controller
 
     public function destroyOpening(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         if ($analysis->opening_status === 'processing') {
             return $this->error('opening_busy', 'Zapisnik se upravo čita.', 409);
         }
@@ -327,9 +330,7 @@ class TenderAnalysisController extends Controller
      */
     public function competitors(Request $request)
     {
-        $user = $this->user($request);
-        $analyses = TenderAnalysis::whereNotNull('opening_record')
-            ->when(!$user->is_admin, fn ($q) => $q->where('user_id', $user->id))->get();
+        $analyses = TenderAnalysis::whereNotNull('opening_record')->get();
 
         $stats = [];
         $ourLots = 0;
@@ -410,13 +411,14 @@ class TenderAnalysisController extends Controller
 
     public function show(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $analysis->load(['documents', 'questions.user', 'drafts.user'])->loadCount('documents');
 
         return response()->json([
             'analysis' => $this->withQueueHint($analysis->toSummary(), $analysis) + [
                 'result' => $analysis->result ? TenderAnalysisSchema::normalize($analysis->result) : null,
                 'progress' => (object) ($analysis->progress ?? []),
+                'can_delete' => $this->canDelete($request, $analysis),
                 'model' => $analysis->model,
                 'input_tokens' => $analysis->input_tokens,
                 'output_tokens' => $analysis->output_tokens,
@@ -480,7 +482,7 @@ class TenderAnalysisController extends Controller
 
     public function update(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $title = trim((string) $request->input('title', ''));
         if ($title === '' || mb_strlen($title) > 255) {
             return $this->error('invalid_title', 'Naziv mora imati između 1 i 255 znakova.', 422);
@@ -492,7 +494,10 @@ class TenderAnalysisController extends Controller
 
     public function destroy(Request $request, int $id, TenderAiClient $ai)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
+        if (!$this->canDelete($request, $analysis)) {
+            return $this->error('forbidden', 'Analizu može obrisati samo korisnik koji ju je napravio ili administrator.', 403);
+        }
         if ($analysis->status === TenderAnalysis::STATUS_PROCESSING) {
             return $this->error('analysis_busy', 'Analiza je u toku. Sačekajte da završi pa je obrišite.', 409);
         }
@@ -508,7 +513,7 @@ class TenderAnalysisController extends Controller
 
     public function retry(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         if ($analysis->isBusy()) {
             return $this->error('analysis_busy', 'Analiza je već u toku.', 409);
         }
@@ -528,7 +533,7 @@ class TenderAnalysisController extends Controller
 
     public function updateProgress(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $section = (string) $request->input('section', '');
         $index = filter_var($request->input('index'), FILTER_VALIDATE_INT);
         $result = $analysis->result ?? [];
@@ -536,9 +541,8 @@ class TenderAnalysisController extends Controller
         if (!in_array($section, self::PROGRESS_SECTIONS, true) || $index === false || !isset($result[$section][$index])) {
             return $this->error('invalid_item', 'Stavka checkliste ne postoji.', 422);
         }
-        $progress = $analysis->progress ?? [];
         $key = $section.'.'.$index;
-        $entry = $progress[$key] ?? [];
+        $entry = ($analysis->progress ?? [])[$key] ?? [];
 
         $note = $request->has('note') ? mb_substr(trim((string) $request->input('note', '')), 0, 2000) : (string) ($entry['note'] ?? '');
         $done = $request->has('done') ? filter_var($request->input('done', false), FILTER_VALIDATE_BOOL) : (bool) ($entry['done'] ?? false);
@@ -553,26 +557,35 @@ class TenderAnalysisController extends Controller
             return $this->error('invalid_due', 'Rok zaduženja nije ispravan datum.', 422);
         }
 
-        if (!$done && $note === '' && $assignee === null && $due === '') {
-            unset($progress[$key]);
-        } else {
-            $progress[$key] = [
-                'done' => $done,
-                'note' => $note,
-                'assignee_id' => $assignee,
-                'due' => $due ?: null,
-                'by' => $this->user($request)->username,
-                'at' => now()->toIso8601String(),
-            ];
-        }
-        $analysis->forceFill(['progress' => $progress])->save();
+        $empty = !$done && $note === '' && $assignee === null && $due === '';
+        $new = [
+            'done' => $done,
+            'note' => $note,
+            'assignee_id' => $assignee,
+            'due' => $due ?: null,
+            'by' => $this->user($request)->username,
+            'at' => now()->toIso8601String(),
+        ];
+        // Na istom tenderu radi više ljudi: mijenja se samo ova stavka u najnovijem stanju, pod zaključanim redom.
+        $progress = DB::transaction(function () use ($analysis, $key, $empty, $new) {
+            $fresh = TenderAnalysis::whereKey($analysis->id)->lockForUpdate()->firstOrFail();
+            $progress = $fresh->progress ?? [];
+            if ($empty) {
+                unset($progress[$key]);
+            } else {
+                $progress[$key] = $new;
+            }
+            $fresh->forceFill(['progress' => $progress])->save();
+
+            return $progress;
+        });
 
         return response()->json(['ok' => true, 'progress' => (object) $progress]);
     }
 
     public function ask(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         if ($analysis->status !== TenderAnalysis::STATUS_COMPLETED) {
             return $this->error('analysis_not_ready', 'Pitanja su dostupna kada analiza završi.', 409);
         }
@@ -597,7 +610,7 @@ class TenderAnalysisController extends Controller
 
     public function assess(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         if ($analysis->status !== TenderAnalysis::STATUS_COMPLETED) {
             return $this->error('analysis_not_ready', 'Procjena je dostupna kada analiza završi.', 409);
         }
@@ -612,7 +625,7 @@ class TenderAnalysisController extends Controller
 
     public function createDraft(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         if ($analysis->status !== TenderAnalysis::STATUS_COMPLETED) {
             return $this->error('analysis_not_ready', 'Nacrti su dostupni kada analiza završi.', 409);
         }
@@ -636,14 +649,14 @@ class TenderAnalysisController extends Controller
 
     public function drafts(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
 
         return response()->json(['items' => $analysis->drafts()->with('user')->get()->map(fn (TenderDraft $d) => $d->toPublicArray())]);
     }
 
     public function updateDraft(Request $request, int $id, int $draftId)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $draft = $analysis->drafts()->whereKey($draftId)->firstOrFail();
         if ($draft->status !== 'completed') {
             return $this->error('draft_not_ready', 'Nacrt još nije gotov.', 409);
@@ -659,7 +672,7 @@ class TenderAnalysisController extends Controller
 
     public function destroyDraft(Request $request, int $id, int $draftId)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $analysis->drafts()->whereKey($draftId)->whereNotIn('status', ['processing'])->delete();
 
         return response()->json(['ok' => true]);
@@ -667,7 +680,7 @@ class TenderAnalysisController extends Controller
 
     public function draftDocx(Request $request, int $id, int $draftId, \App\Services\Offers\OfferDocuments $documents)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $draft = $analysis->drafts()->whereKey($draftId)->where('status', 'completed')->firstOrFail();
         $path = tempnam(sys_get_temp_dir(), 'tk_draft_');
         $documents->save($documents->letter((string) $draft->content), $path);
@@ -680,7 +693,7 @@ class TenderAnalysisController extends Controller
 
     public function updatePipeline(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $status = (string) $request->input('pipeline_status', $analysis->pipeline_status);
         if (!isset(TenderAnalysis::PIPELINE[$status])) {
             return $this->error('invalid_status', 'Nepoznat status tendera.', 422);
@@ -730,7 +743,7 @@ class TenderAnalysisController extends Controller
 
     public function questions(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
 
         return response()->json([
             'items' => $analysis->questions()->with('user')->get()->map(fn (TenderQuestion $q) => $q->toPublicArray()),
@@ -739,7 +752,7 @@ class TenderAnalysisController extends Controller
 
     public function document(Request $request, int $id, int $documentId)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $document = TenderDocument::where('analysis_id', $analysis->id)->whereKey($documentId)->firstOrFail();
         abort_unless(Storage::disk('local')->exists($document->path), 404);
 
@@ -754,7 +767,7 @@ class TenderAnalysisController extends Controller
      */
     public function calculatorImport(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $result = TenderAnalysisSchema::normalize($analysis->result ?? []);
         $lotNumber = fn (string $lot) => trim(preg_replace('/^lot[\s.\-]*/iu', '', $lot) ?? '');
         $items = array_map(fn ($item) => ['lot' => $lotNumber($item['lot'])] + $item, $result['items']);

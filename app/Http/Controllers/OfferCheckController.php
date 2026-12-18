@@ -27,7 +27,7 @@ class OfferCheckController extends Controller
 
     public function index(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $checks = $analysis->offerChecks()->with(['files', 'user'])->limit(20)->get();
 
         return response()->json(['checks' => $checks->map(fn (OfferCheck $c) => $c->toSummary())->values()]);
@@ -35,7 +35,7 @@ class OfferCheckController extends Controller
 
     public function store(Request $request, int $id)
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         if ($analysis->status !== TenderAnalysis::STATUS_COMPLETED) {
             return $this->error('analysis_not_ready', 'Provjera ponude je moguća tek kad je analiza tendera završena.', 409);
         }
@@ -207,18 +207,14 @@ class OfferCheckController extends Controller
         return $request->attributes->get('user');
     }
 
-    private function findAnalysis(Request $request, int $id): TenderAnalysis
+    private function findAnalysis(int $id): TenderAnalysis
     {
-        $user = $this->user($request);
-        $analysis = TenderAnalysis::find($id);
-        abort_if(!$analysis || (!$user->is_admin && $analysis->user_id !== $user->id), 404);
-
-        return $analysis;
+        return TenderAnalysis::findOrFail($id);
     }
 
     private function findCheck(Request $request, int $id, int $checkId): OfferCheck
     {
-        $analysis = $this->findAnalysis($request, $id);
+        $analysis = $this->findAnalysis($id);
         $check = OfferCheck::with(['files', 'user'])->where('analysis_id', $analysis->id)->find($checkId);
         abort_if(!$check, 404);
 

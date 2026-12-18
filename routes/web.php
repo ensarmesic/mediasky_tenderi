@@ -6,12 +6,13 @@ use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\OfferCheckController;
 use App\Http\Controllers\OfferController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\SharedTenderController;
 use App\Http\Controllers\SpreadsheetController;
 use App\Http\Controllers\TenderAnalysisController;
 use Illuminate\Support\Facades\Route;
 
 // Brojčani ID-evi: najviše 18 cifara, da stanu u cijeli broj (veći vraćaju 404).
-foreach (['id', 'documentId', 'draftId', 'checkId', 'fileId'] as $parameter) {
+foreach (['id', 'userId', 'documentId', 'draftId', 'checkId', 'fileId'] as $parameter) {
     Route::pattern($parameter, '[0-9]{1,18}');
 }
 
@@ -85,6 +86,12 @@ Route::prefix('api/company')->middleware('session.user')->controller(CompanyCont
     Route::post('/references', 'saveReference')->middleware('session.user:admin');
     Route::put('/references/{id}', 'saveReference')->middleware('session.user:admin');
     Route::delete('/references/{id}', 'destroyReference')->middleware('session.user:admin');
+});
+
+// Kalkulacije kolega: samo gledanje i kopiranje
+Route::prefix('api/shared-tenders')->middleware('session.user')->controller(SharedTenderController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::get('/{userId}/{tenderId}', 'show')->where('tenderId', '[A-Za-z0-9_-]{1,80}');
 });
 
 // Obrasci za ponudu (Word)

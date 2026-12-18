@@ -1029,3 +1029,18 @@ html body.tk-calculator .import-lots label { display: flex !important; flex-dire
 html body.tk-calculator .import-lots input { margin: 3px 0 0 !important; flex: none; width: 16px !important; height: 16px !important; min-height: 0 !important; }
 body.tk-calculator .import-lots small { color: var(--tk-muted); white-space: nowrap; }
 html body.tk-calculator .import-preview-table .import-lot-row td { font-weight: 700; background: var(--tk-surface-2) !important; }
+
+/* Kalkulacije kolega ispod vlastitih tendera */
+body.tk-calculator .shared-tenders-head { margin-top: 20px; }
+body.tk-calculator .shared-tenders-empty { margin: 4px 0 0; color: var(--tk-muted); font-size: 14px; }
+.shared-tender-scroll { max-height: 55vh; overflow: auto; border: 1px solid var(--tk-border); border-radius: 10px; }
+body.tk-calculator .tk-dialog .shared-tender-table { min-width: 720px !important; }
+body.tk-calculator .tk-dialog .shared-tender-table td { white-space: normal !important; overflow-wrap: anywhere; vertical-align: top; }
+body.tk-calculator .tk-dialog .shared-tender-table .tk-num { text-align: right !important; white-space: nowrap !important; }
+body.tk-calculator .tender-meta { min-width: 0; overflow-wrap: anywhere; }
+body.tk-calculator .tender-actions { flex: 0 0 auto; }
+body.tk-calculator .tender-actions button { white-space: nowrap; }
+@media (max-width: 640px) {
+  body.tk-calculator .tender-row { flex-direction: column; align-items: stretch; display: flex; }
+  body.tk-calculator .tender-actions { flex-wrap: wrap; }
+}

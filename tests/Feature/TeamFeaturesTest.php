@@ -225,9 +225,9 @@ class TeamFeaturesTest extends TestCase
         $this->assertSame($colleague->id, $saved['requirements.0']['assignee_id']);
         $this->assertSame($due, $saved['requirements.0']['due']);
 
-        // Zaduženi kolega vidi analizu i svoje zaduženje; drugi korisnik ne vidi ništa.
+        // Zaduženi kolega vidi analizu i svoje zaduženje; drugi korisnik vidi analizu, ali nema zaduženja.
         $this->withSession(['user_id' => $colleague->id])->getJson("/api/analyses/{$analysis->id}")->assertOk();
-        $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}")->assertNotFound();
+        $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}")->assertOk();
         $this->withSession(['user_id' => $colleague->id])->getJson('/api/account/tasks')->assertOk()
             ->assertJsonPath('tasks.0.title', 'Reference')->assertJsonPath('tasks.0.due', $due);
         $this->withSession(['user_id' => $other->id])->getJson('/api/account/tasks')->assertJsonCount(0, 'tasks');

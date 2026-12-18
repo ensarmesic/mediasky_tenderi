@@ -13,7 +13,7 @@
   <link rel="icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/styles.css?v=20261127-03" />
   <link rel="stylesheet" href="/css/app-shell.css?v=20261218-4" />
-  <link rel="stylesheet" href="/css/calculator-theme.css?v=20261218-2" />
+  <link rel="stylesheet" href="/css/calculator-theme.css?v=20261218-3" />
 </head>
 <body class="calc-alt-hidden app-loading tk-calculator" data-page="calculator">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
@@ -94,6 +94,8 @@
         <button id="newTenderBtn" type="button">+ Novi tender</button>
       </div>
       <div id="tendersList" class="tenders-list"></div>
+      <div class="tenders-panel-head shared-tenders-head"><h2>Kalkulacije kolega</h2></div>
+      <div id="sharedTendersList" class="tenders-list"></div>
     </section>
 
     <div class="setup-grid">
@@ -333,6 +335,7 @@
   <script src="/js/calculator/totals.js?v=20261218-1"></script>
   <script src="/js/calculator/print.js?v=20261218-1"></script>
   <script src="/js/calculator/export.js?v=20261218-1"></script>
+  <script src="/js/calculator/shared.js?v=20261218-1"></script>
   <script src="/app.js?v=20261218-2"></script>
 </body>
 </html>

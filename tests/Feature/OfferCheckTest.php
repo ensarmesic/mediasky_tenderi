@@ -211,7 +211,7 @@ class OfferCheckTest extends TestCase
         $url = "/api/analyses/{$analysis->id}/offer-checks";
         $json = ['Accept' => 'application/json'];
 
-        $this->withSession(['user_id' => $other->id])->post($url, ['files' => [$this->pdf()]], $json)->assertNotFound();
+        $this->withSession(['user_id' => $other->id])->post($url, [], $json)->assertStatus(422)->assertJsonPath('error', 'no_files');
         $this->withSession(['user_id' => $owner->id])->post($url, [], $json)->assertStatus(422)->assertJsonPath('error', 'no_files');
         $this->withSession(['user_id' => $owner->id])->post($url, ['files' => [UploadedFile::fake()->createWithContent('ponuda.docx', 'PK')]], $json)
             ->assertStatus(422)->assertJsonPath('error', 'unsupported_type');

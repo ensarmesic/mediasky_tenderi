@@ -194,7 +194,7 @@
     return [a.title, a.contracting_authority, a.procurement_number, a.owner].join(" ").toLowerCase().includes(q);
   }
 
-  function renderList(isAdmin) {
+  function renderList() {
     const items = analyses.filter(matches);
     if (!analyses.length) {
       body.innerHTML = `<tr><td colspan="5"><div class="tk-empty"><span class="tk-empty-icon">${ICONS.sparkle}</span><strong>Još nema analiza</strong><span>Ubacite dokumentaciju iznad i Claude će izdvojiti sve uslove za ponudu.</span></div></td></tr>`;
@@ -206,7 +206,7 @@
     }
     body.innerHTML = items.map((a) => {
       const [label, cls] = STATUS[a.status] || [a.status, ""];
-      const sub = [a.contracting_authority, a.procurement_number, isAdmin && a.owner ? `korisnik: ${a.owner}` : ""].filter(Boolean).join(" · ");
+      const sub = [a.contracting_authority, a.procurement_number, a.owner ? `autor: ${a.owner}` : ""].filter(Boolean).join(" · ");
       const percent = a.requirements_total ? Math.round((a.requirements_done / a.requirements_total) * 100) : 0;
       const days = a.submission_deadline ? window.Tk.daysUntil(a.submission_deadline) : null;
       const deadlineTone = days === null ? "" : days < 0 ? " is-past" : days <= 3 ? " is-urgent" : days <= 7 ? " is-soon" : "";
@@ -236,10 +236,9 @@
     if (row && event.key === "Enter") window.location.href = row.dataset.href;
   });
 
-  let isAdmin = false;
-  searchInput.addEventListener("input", () => renderList(isAdmin));
-  statusFilter.addEventListener("change", () => renderList(isAdmin));
-  pipelineFilter.addEventListener("change", () => renderList(isAdmin));
+  searchInput.addEventListener("input", () => renderList());
+  statusFilter.addEventListener("change", () => renderList());
+  pipelineFilter.addEventListener("change", () => renderList());
 
   async function load() {
     clearTimeout(pollTimer);
@@ -247,7 +246,7 @@
       const data = await api("/api/analyses");
       analyses = data.items || [];
       document.getElementById("aiNotice").innerHTML = aiNotice(data.ai, analyses.some((a) => a.queue_stalled));
-      renderList(isAdmin);
+      renderList();
       if (analyses.some((a) => a.status === "queued" || a.status === "processing")) {
         pollTimer = setTimeout(load, 6000);
       }
@@ -256,10 +255,6 @@
     }
   }
 
-  window.Tk.me().then((user) => {
-    isAdmin = !!user.is_admin;
-    renderList(isAdmin);
-  }).catch(() => {});
 
   renderFiles();
   load();

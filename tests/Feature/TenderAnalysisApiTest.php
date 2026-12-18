@@ -216,18 +216,20 @@ class TenderAnalysisApiTest extends TestCase
         $this->assertSame('completed', TenderAnalysis::findOrFail($id)->status);
     }
 
-    public function test_users_only_see_their_own_analyses_and_admin_sees_all(): void
+    public function test_everyone_sees_all_analyses_but_only_owner_or_admin_deletes(): void
     {
         $owner = $this->user(false, 'vlasnik');
         $other = $this->user(false, 'drugi');
         $admin = $this->user(true, 'admin');
         $id = $this->upload($owner, [$this->pdf()])->json('id');
 
-        $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$id}")->assertNotFound();
-        $this->withSession(['user_id' => $other->id])->deleteJson("/api/analyses/{$id}")->assertNotFound();
-        $this->withSession(['user_id' => $other->id])->getJson('/api/analyses')->assertJsonCount(0, 'items');
+        $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$id}")->assertOk()->assertJsonPath('analysis.can_delete', false);
+        $this->withSession(['user_id' => $other->id])->deleteJson("/api/analyses/{$id}")->assertForbidden();
+        $this->withSession(['user_id' => $other->id])->getJson('/api/analyses')->assertJsonCount(1, 'items')->assertJsonPath('items.0.owner', 'vlasnik');
+        $this->withSession(['user_id' => $other->id])->getJson('/api/overview')->assertOk()->assertJsonPath('counts.total', 1);
         $this->withSession(['user_id' => $admin->id])->getJson('/api/analyses')->assertJsonCount(1, 'items')->assertJsonPath('items.0.owner', 'vlasnik');
-        $this->withSession(['user_id' => $admin->id])->getJson("/api/analyses/{$id}")->assertOk();
+        $this->withSession(['user_id' => $admin->id])->getJson("/api/analyses/{$id}")->assertOk()->assertJsonPath('analysis.can_delete', true);
+        $this->withSession(['user_id' => $owner->id])->deleteJson("/api/analyses/{$id}")->assertOk();
     }
 
     public function test_checklist_progress_is_saved_and_validated(): void

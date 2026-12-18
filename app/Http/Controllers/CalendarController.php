@@ -21,16 +21,12 @@ class CalendarController extends Controller
         abort_if(!$user, 404);
 
         $events = [];
-        $analyses = TenderAnalysis::where('status', TenderAnalysis::STATUS_COMPLETED)
-            ->when(!$user->is_admin, fn ($q) => $q->where(fn ($w) => $w->where('user_id', $user->id)
-                ->orWhere('progress', 'like', '%"assignee_id":'.$user->id.'%')))
-            ->get();
+        $analyses = TenderAnalysis::where('status', TenderAnalysis::STATUS_COMPLETED)->get();
         $since = now()->subDays(30)->toDateString();
 
         foreach ($analyses as $analysis) {
             $link = url('/analize/'.$analysis->id);
-            $mine = $user->is_admin || $analysis->user_id === $user->id;
-            if ($mine && in_array($analysis->pipeline_status ?: 'preparing', self::ACTIVE, true)) {
+            if (in_array($analysis->pipeline_status ?: 'preparing', self::ACTIVE, true)) {
                 $result = TenderAnalysisSchema::normalize($analysis->result ?? []);
                 foreach ($result['deadlines'] as $deadline) {
                     if (!TenderAnalysisSchema::isIsoDate($deadline['date_iso']) || $deadline['date_iso'] < $since) {

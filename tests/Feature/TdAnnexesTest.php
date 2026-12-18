@@ -43,7 +43,7 @@ class TdAnnexesTest extends TestCase
         $this->assertFalse($fill['has_pricing']);
 
         // Tuđa analiza nije dostupna.
-        $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}/fill-values")->assertNotFound();
+        $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}/fill-values")->assertOk();
     }
 
     public function test_import_marks_each_row_with_its_lot_and_lists_lots(): void

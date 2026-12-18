@@ -68,18 +68,6 @@ class TenderAnalysis extends Model
         return $this->hasMany(TenderQuestion::class, 'analysis_id')->orderBy('id');
     }
 
-    /** Da li je korisnik zadužen za neku stavku checkliste ove analize. */
-    public function isAssignedTo(int $userId): bool
-    {
-        foreach ($this->progress ?? [] as $entry) {
-            if ((int) ($entry['assignee_id'] ?? 0) === $userId) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /**
      * Zaduženja iz checkliste: [section, index, naziv stavke, rok, urađeno, zaduženi].
      *
