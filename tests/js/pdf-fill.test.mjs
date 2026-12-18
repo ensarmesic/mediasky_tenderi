@@ -8,7 +8,7 @@ import vm from "node:vm";
 const source = readFileSync(new URL("../../public/js/pdf-fill.js", import.meta.url), "utf8");
 const sandbox = { window: {} };
 vm.runInNewContext(source, sandbox);
-const { textLines, blankRuns, detectFields } = sandbox.window.TkPdfFill._detect;
+const { textLines, blankRuns, detectFields, partValues } = sandbox.window.TkPdfFill._detect;
 
 /** Dio teksta kakav vraća pdf.js getTextContent(): pozicija (x, y), veličina slova i širina. */
 const item = (str, x, y, { size = 11, w } = {}) => ({ str, transform: [size, 0, 0, size, x, y], width: w ?? str.length * size * 0.5, height: size });
@@ -105,4 +105,39 @@ test("izjava iz čl. 45: redoslijed crta po modelu Agencije", () => {
   assert.deepEqual(texts(detectFields(lines, v, [], [])), [
     "Amir Amirović", "<broj lične karte>", "<izdata od>", "Direktor, Media Sky d.o.o.", "4218000000000", "Živinice", "II Ulica 59a",
   ]);
+});
+
+test("obrazac jednog lota dobija iznose tog lota, a lot bez cijena ostaje prazan", () => {
+  const data = {
+    values: { "firma.naziv": "Media Sky d.o.o.", "ponuda.cijena_bez_pdv": "1.250,05", "ponuda.ukupno": "1.462,56", "ponuda.slovima": "x", "ponuda.rok_vazenja": "90" },
+    lots: { 1: { "ponuda.cijena_bez_pdv": "1.000,00", "ponuda.ukupno": "1.170,00", "ponuda.slovima": "hiljadustosedamdeset i 05/100 KM" } },
+  };
+  const lines = page(
+    item("UKUPNO BEZ PDV-a: __________________ KM", 56, 600, { w: 300 }),
+    item("(Slovima: ____________________________+ ____/100)", 56, 500, { w: 400 }),
+  );
+  assert.deepEqual(texts(detectFields(lines, partValues(data, "1"), [], [])), ["1.000,00", "hiljadustosedamdeset", "05"]);
+  assert.deepEqual(texts(detectFields(lines, partValues(data, "2"), [], [])), ["<>", "<iznos slovima>", "<feninga>"]);
+  assert.equal(partValues(data, "2")["ponuda.rok_vazenja"], "90");
+  assert.equal(partValues(data, "")["ponuda.ukupno"], "1.462,56");
+});
+
+test("tabela cijena po lotovima i e-mail ugovornog organa u podnožju", () => {
+  const verticals = [40, 100, 190, 270, 370, 450, 560].map((x) => ({ x, y1: 300, y2: 500 }));
+  const sums = { "ponuda.cijena_bez_pdv": "1.000,00", "ponuda.popust": "0,00", "ponuda.cijena_s_popustom": "1.000,00", "ponuda.pdv": "170,00", "ponuda.ukupno": "1.170,00" };
+  const lines = page(
+    item("Cijena bez PDV-a", 105, 480), item("popust", 200, 480), item("KM", 120, 470), item("Iznos PDV-a", 380, 470),
+    item("LOT 1", 45, 400, { w: 30 }), item("LOT 2", 45, 350, { w: 30 }),
+    item("E-mail: info@grad.ba ; web stranica: www.grad.ba", 100, 40, { w: 300 }),
+  );
+  assert.deepEqual(texts(detectFields(lines, { "firma.email": "firma@test.local" }, [], verticals, { 1: sums })), ["1.000,00", "0,00", "1.000,00", "170,00", "1.170,00"]);
+});
+
+test("već odštampani dio broja i godina datuma se ne upisuju ponovo", () => {
+  const v = { "tender.broj": "01/2-04-89-2360/26", "tender.broj_obavjestenja": "719-1-3-144/26", "tender.datum_obavjestenja": "25.09.2026." };
+  const lines = page(
+    item("Broj", 56, 600, { w: 20 }), item("nabavke:", 79, 600, { w: 40 }), item("01/2-04-89-____/26", 121, 600, { w: 89 }),
+    item("obavještenja o nabavci ____________/26, od ____.____.2026, dostavljamo", 56, 500, { w: 400 }),
+  );
+  assert.deepEqual(texts(detectFields(lines, v, [], [])), ["2360", "719-1-3-144", "25", "09"]);
 });

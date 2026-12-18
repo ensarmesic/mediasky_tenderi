@@ -163,7 +163,8 @@ class TenderAnalysis extends Model
     public function toSummary(): array
     {
         $result = $this->result ?? [];
-        $requirements = $result['requirements'] ?? [];
+        // Tehnički zahtjevi bez dokaza uz ponudu (za izvođenje) ne ulaze u spremnost; isto pravilo u analysis.js.
+        $requirements = array_filter($result['requirements'] ?? [], fn ($r) => ($r['category'] ?? '') !== 'technical_specification' || ($r['evidence_stage'] ?? '') === 'with_offer');
         $progress = $this->progress ?? [];
         $done = 0;
         foreach (array_keys($requirements) as $index) {

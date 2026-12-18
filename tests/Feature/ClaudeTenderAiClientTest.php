@@ -139,6 +139,29 @@ class ClaudeTenderAiClientTest extends TestCase
         $this->assertSame('file_pdf', $analysis->documents()->first()->anthropic_file_id);
     }
 
+    public function test_amendment_sends_existing_analysis_and_merges_only_differences(): void
+    {
+        $analysis = $this->analysisWithDocuments();
+        $analysis->documents()->update(['anthropic_file_id' => 'file_existing', 'anthropic_expires_at' => now()->addDays(30)]);
+        $analysis->documents()->latest('id')->first()->forceFill(['role' => 'amendment', 'original_name' => 'Izmjena.pdf'])->save();
+        $previous = ['overview' => ['title' => 'Vodovod'], 'requirements' => [['title' => 'Uvez', 'category' => 'formal'], ['title' => 'Cijevi', 'category' => 'technical_specification', 'description' => 'PN 10']]];
+        $analysis->forceFill(['previous_result' => $previous])->save();
+        $delta = ['executive_summary' => 'Novo', 'sections' => ['requirements' => ['update' => [['id' => 'U2', 'description' => 'PN 16', 'reason' => 'Izmjena']]]], 'items' => ['replaced' => false, 'list' => []]];
+
+        $result = $this->client([$this->sse([json_encode($delta)])])->analyze($analysis->fresh());
+
+        $this->assertSame(['Uvez', 'Cijevi'], array_column($result->content['requirements'], 'title'));
+        $this->assertSame('PN 16', $result->content['requirements'][1]['description']);
+        $this->assertSame('Uslov promijenjen: Cijevi', $result->content['_revision']['changes'][0]['title']);
+        $content = json_decode((string) $this->history[0]['request']->getBody(), true)['messages'][0]['content'];
+        $this->assertStringContainsString('"Izmjena.pdf"', end($content)['text']);
+        $this->assertStringContainsString('"id":"U2"', end($content)['text']);
+
+        // Odgovor koji nije u dogovorenom obliku ne smije zamijeniti postojeću analizu.
+        $this->expectException(TenderAiException::class);
+        $this->client([$this->sse(['{"requirements":[]}'])])->analyze($analysis->fresh());
+    }
+
     public function test_question_reuses_uploaded_files_and_caches_documents(): void
     {
         $analysis = $this->analysisWithDocuments();

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/app-shell.css?v=20261217-10" />
+  <link rel="stylesheet" href="/css/app-shell.css?v=20261218-2" />
 </head>
 <body class="tk-app" data-page="account">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
@@ -138,7 +138,7 @@
         <section class="tk-card" id="backupCard" hidden>
           <div class="tk-card-head">
             <div><div class="tk-card-title">Backup</div><div class="tk-card-sub">Baza svaki dan u 02:00 (zadnjih 30), dokumenti nedjeljom (zadnja 4)</div></div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto"><button type="button" class="tk-btn tk-btn-sm" id="backupFilesBtn" title="Baza i svi uploadovani dokumenti">S dokumentima</button><button type="button" class="tk-btn tk-btn-primary tk-btn-sm" id="backupNowBtn"></button></div>
+            <div class="tk-backup-actions"><button type="button" class="tk-btn tk-btn-sm" id="backupFilesBtn" title="Baza i svi uploadovani dokumenti">S dokumentima</button><button type="button" class="tk-btn tk-btn-primary tk-btn-sm" id="backupNowBtn"></button></div>
           </div>
           <div id="backupList"></div>
           <p class="tk-small tk-muted" style="margin:0;padding:12px 20px 16px;border-top:1px solid var(--tk-border)">Backupi su na istom serveru kao aplikacija. Povremeno preuzmite jedan i sačuvajte ga i na drugom mjestu (npr. firmin disk ili cloud).</p>

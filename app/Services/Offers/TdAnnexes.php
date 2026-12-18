@@ -40,7 +40,7 @@ final class TdAnnexes
         if (!$disk->exists($document->path)) {
             return null;
         }
-        $key = 'td-annexes:v1:'.$document->id.':'.$disk->size($document->path).':'.$disk->lastModified($document->path);
+        $key = 'td-annexes:v2:'.$document->id.':'.$disk->size($document->path).':'.$disk->lastModified($document->path);
 
         return Cache::remember($key, now()->addDays(30), function () use ($disk, $document) {
             try {
@@ -53,22 +53,47 @@ final class TdAnnexes
         });
     }
 
+    /** Tekst važećeg obrasca za cijenu (svi lotovi redom), bez obrazaca koje je izmjena stavila van snage. */
+    public function priceFormText(int $analysisId): string
+    {
+        $documents = TenderDocument::where('analysis_id', $analysisId)
+            ->whereIn('role', [TenderDocument::ROLE_TD, TenderDocument::ROLE_AMENDMENT])
+            ->orderByRaw("case when role = 'td' then 0 else 1 end")->orderBy('id')->get();
+        $found = self::markReplaced($documents->map(fn ($d) => ['name' => $d->original_name, 'role' => $d->role, 'annexes' => $this->forDocument($d)['annexes'] ?? []])->all());
+        $text = '';
+        foreach ($documents as $i => $document) {
+            $forms = array_filter($found[$i]['annexes'], fn ($a) => empty($a['replaced_by']) && preg_match('/cijen|predmjer|predračun/iu', $a['title']));
+            if (!$forms) {
+                continue;
+            }
+            $pages = (new Parser())->parseFile(Storage::disk('local')->path($document->path))->getPages();
+            foreach ($forms as $form) {
+                foreach (array_slice($pages, $form['from'] - 1, $form['to'] - $form['from'] + 1) as $page) {
+                    $text .= $page->getText()."\n";
+                }
+            }
+        }
+
+        return $text;
+    }
+
     /**
      * @param  list<string>  $pages  tekst svake stranice
      */
     public function detect(array $pages): array
     {
-        $starts = [];   // broj stranice (1..n) => [broj priloga, red iza naslova]
+        $starts = [];   // broj stranice (1..n) => [broj priloga, red iza naslova, lot]
         $names = [];    // broj priloga => naziv iz spiska u TD
-        foreach ($pages as $index => $text) {
-            $lines = array_values(array_filter(array_map(fn ($l) => trim(preg_replace('/\s+/u', ' ', $l) ?? ''), preg_split('/\R/u', $text) ?: []), fn ($l) => $l !== ''));
-            $content = array_values(array_filter($lines, fn ($l) => !preg_match(self::PAGE_MARK, $l)));
+        $pageLines = array_map(self::lines(...), $pages);
+        $repeated = self::repeatedLines($pageLines);
+        foreach ($pageLines as $index => $lines) {
+            $content = array_values(array_filter($lines, fn ($l) => !isset($repeated[$l]) && !preg_match(self::PAGE_MARK, $l) && !preg_match('/^\d{1,3}$/', $l)));
 
             // Stranica sa spiskom priloga ("Prilog 1: ...; Prilog 2: ...;") nije početak priloga, ni kad je spisak na vrhu.
             $listed = [];
             foreach ($lines as $line) {
                 if (preg_match(self::LIST_ITEM, $line, $m) && !preg_match(self::HEADING_ONLY, $line)) {
-                    $listed[ltrim($m[1], '0') ?: '0'] = rtrim(trim($m[2]), ' ;.,');
+                    $listed[ltrim($m[1], '0') ?: '0'] = self::spaced(rtrim(trim($m[2]), ' ;.,'));
                 }
             }
             if (count($listed) >= 2) {
@@ -81,7 +106,8 @@ final class TdAnnexes
                 if (preg_match(self::HEADING, $line, $m) && !preg_match('/\b(?:tenderske|dokumentacije|uz|kao|iz)\b/iu', $m[2])) {
                     $rest = trim($m[2], " .:-–\t");
                     $next = $content[$i + 1] ?? '';
-                    $heading = [ltrim($m[1], '0') ?: '0', $rest !== '' ? $rest : (mb_strlen($next) <= 90 ? $next : '')];
+                    $lot = preg_match('/\blot\s*-?\s*(\d{1,2})\b/iu', implode("\n", array_slice($content, $i, 7)), $l) ? $l[1] : '';
+                    $heading = [ltrim($m[1], '0') ?: '0', self::spaced($rest !== '' ? $rest : (mb_strlen($next) <= 90 ? $next : '')), $lot];
                     break;
                 }
             }
@@ -96,16 +122,22 @@ final class TdAnnexes
         $pageCount = count($pages);
         $startPages = array_keys($starts);
         foreach ($startPages as $i => $from) {
-            [$number, $fallback] = $starts[$from];
+            [$number, $fallback, $lot] = $starts[$from];
             $to = ($startPages[$i + 1] ?? $pageCount + 1) - 1;
             $last = $annexes ? count($annexes) - 1 : null;
             // Isti prilog ponovljen na sljedećoj stranici ("PRILOG 2 – strana 2 od 2") produžava prethodni.
-            if ($last !== null && $annexes[$last]['number'] === $number && $annexes[$last]['to'] === $from - 1) {
+            // Isti obrazac za drugi lot je zaseban prilog: ponuda se može dati i samo za jedan lot.
+            $sameLot = $lot === '' || $lot === ($previousLot ?? '');
+            if ($last !== null && $sameLot && $annexes[$last]['number'] === $number && $annexes[$last]['to'] === $from - 1) {
                 $annexes[$last]['to'] = $to;
                 continue;
             }
+            $previousLot = $lot;
             $title = $names[$number] ?? self::titleCase($fallback);
-            $annexes[] = ['number' => $number, 'title' => $title, 'kind' => self::kind($title), 'from' => $from, 'to' => $to];
+            if ($lot !== '') {
+                $title = trim(preg_replace('/\s*\(\s*za svaki lot posebno\s*\)/iu', '', $title) ?? $title).' – Lot '.$lot;
+            }
+            $annexes[] = ['number' => $number, 'title' => $title, 'kind' => self::kind($title), 'from' => $from, 'to' => $to] + ($lot !== '' ? ['lot' => $lot] : []);
         }
 
         $found = array_column($annexes, 'number');
@@ -117,6 +149,85 @@ final class TdAnnexes
         }
 
         return ['pages' => $pageCount, 'annexes' => $annexes, 'missing' => $missing];
+    }
+
+    /** @return list<string> neprazni redovi stranice; "(Aneks 3.)" se čita kao "Aneks 3." */
+    private static function lines(string $text): array
+    {
+        $lines = array_map(fn ($l) => trim(preg_replace('/\s+/u', ' ', $l) ?? ''), preg_split('/\R/u', $text) ?: []);
+        $lines = array_map(fn ($l) => preg_replace('/^\(\s*((?:PRILOG|ANEKS)[^()]*)\)$/iu', '$1', $l) ?? $l, $lines);
+
+        return array_values(array_filter($lines, fn ($l) => $l !== ''));
+    }
+
+    /** Zaglavlje i podnožje: isti red na barem pola stranica. U tekstu PDF-a podnožje često stoji prije naslova. */
+    private static function repeatedLines(array $pageLines): array
+    {
+        $counts = array_count_values(array_merge(...array_map('array_unique', array_values($pageLines)) ?: [[]]));
+        $limit = max(3, count($pageLines) / 2);
+
+        // "PRILOG 3" na vrhu svake stranice obrasca je naslov priloga, a ne zaglavlje dokumenta.
+        return array_filter($counts, fn ($count, $line) => $count >= $limit && !preg_match(self::HEADING, (string) $line), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** Riječi iz naziva priloga, za PDF-ove iz kojih se tekst čita bez razmaka ("Obrazaczacijenuponude"). */
+    private const TITLE_WORDS = ['obrazac', 'obrasca', 'obrasci', 'za', 'dostavljanje', 'dostavu', 'ponude', 'ponudu', 'ponuda', 'ponuđača', 'cijenu', 'cijene',
+        'svaki', 'lot', 'posebno', 'povjerljivih', 'povjerljivim', 'informacija', 'informacijama', 'izjave', 'izjava', 'izjavu', 'o', 'ispunjenosti', 'uslova', 'iz', 'člana', 'stav',
+        'zjn', 'bih', 'zakona', 'javnim', 'nabavkama', 'garancije', 'garancija', 'dobro', 'uredno', 'izvršenje', 'ugovora', 'ugovor', 'nacrt', 'urnek', 'model', 'sadržaj',
+        'obavještenje', 'obavještenja', 'nabavci', 'sažetak', 'ozbiljnost', 'obezbjeđenje', 'u', 'garantnom', 'periodu', 'tehnička', 'specifikacija', 'spisak', 'popis',
+        'dokumenata', 'predmjer', 'predračun', 'radova', 'roba', 'usluga', 'i', 'sa', 'podugovaranju', 'ovlaštenje', 'punomoć', 'referenci', 'tabela'];
+
+    /** Vraća razmake u naziv bez razmaka. Ako se neki dio ne prepozna, ostaje kako piše. */
+    private static function spaced(string $title): string
+    {
+        if (str_contains($title, ' ') || mb_strlen($title) < 12) {
+            return $title;
+        }
+        $title = preg_replace_callback('/\p{L}+/u', function ($m) {
+            // $best[n] = najduže riječi koje tačno pokrivaju prvih n slova.
+            $text = $m[0];
+            $best = [0 => []];
+            for ($end = 1, $length = mb_strlen($text); $end <= $length; $end++) {
+                foreach (self::TITLE_WORDS as $word) {
+                    $start = $end - mb_strlen($word);
+                    if ($start >= 0 && isset($best[$start]) && mb_strtolower(mb_substr($text, $start, $end - $start)) === $word
+                        && (!isset($best[$end]) || count($best[$start]) + 1 < count($best[$end]))) {
+                        $best[$end] = [...$best[$start], mb_substr($text, $start, $end - $start)];
+                    }
+                }
+            }
+
+            return implode(' ', $best[mb_strlen($text)] ?? [$text]);
+        }, $title) ?? $title;
+
+        return trim(preg_replace(['/(?<=\p{L})(?=\d)/u', '/(?<=\d\.)(?=\p{L})/u', '/(?<=\p{L})(?=\()/u', '/\s*–\s*/u'], [' ', ' ', ' ', ' – '], $title) ?? $title);
+    }
+
+    /**
+     * Prilog koji je izmjena TD objavila ponovo zamjenjuje raniji s istim brojem (i lotom): stari obrazac je van
+     * snage i ponuda na njemu se odbacuje. Ranijem se upisuje "replaced_by" s nazivom dokumenta izmjene.
+     *
+     * @param  list<array>  $documents  dokumenti redom kako su objavljeni, s ključevima name, role i annexes
+     */
+    public static function markReplaced(array $documents): array
+    {
+        foreach ($documents as $later => $document) {
+            if ($document['role'] !== TenderDocument::ROLE_AMENDMENT) {
+                continue;
+            }
+            foreach ($document['annexes'] as $new) {
+                for ($i = 0; $i < $later; $i++) {
+                    foreach ($documents[$i]['annexes'] as $k => $old) {
+                        $sameLot = !isset($new['lot']) || ($old['lot'] ?? '') === $new['lot'];
+                        if ($old['number'] === $new['number'] && $sameLot) {
+                            $documents[$i]['annexes'][$k]['replaced_by'] = $document['name'];
+                        }
+                    }
+                }
+            }
+        }
+
+        return $documents;
     }
 
     /** form = popunjava se i prilaže; contract = nacrt ugovora; bank = izdaje banka; info = informativno. */

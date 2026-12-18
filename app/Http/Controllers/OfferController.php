@@ -124,7 +124,7 @@ class OfferController extends Controller
             ->whereIn('role', [TenderDocument::ROLE_TD, TenderDocument::ROLE_AMENDMENT])
             ->orderByRaw("case when role = 'td' then 0 else 1 end")->orderBy('id')->get();
 
-        return response()->json(['documents' => $documents->map(function (TenderDocument $document) use ($annexes, $analysis) {
+        return response()->json(['documents' => TdAnnexes::markReplaced($documents->map(function (TenderDocument $document) use ($annexes, $analysis) {
             $found = $annexes->forDocument($document);
 
             return [
@@ -137,7 +137,7 @@ class OfferController extends Controller
                 'annexes' => $found['annexes'] ?? [],
                 'missing' => $found['missing'] ?? [],
             ];
-        })->values()]);
+        })->values()->all())]);
     }
 
     /**
@@ -150,13 +150,23 @@ class OfferController extends Controller
         [$company, $tender, $pricing] = $this->context($request, $analysis);
         $totals = null;
         $categories = [];
-        if ($pricing && $pricing['lots']) {
-            $totals = OfferPricing::totals(
-                array_sum(array_column($pricing['lots'], 'net')),
+        $lots = [];
+        // Dok cijene nisu unesene iznosi ostaju prazni: "0,00 KM" u obrascu bi bila neprihvatljiva ponuda.
+        if ($pricing && array_sum(array_column($pricing['lots'], 'net')) > 0) {
+            $total = fn (float $net) => OfferPricing::totals(
+                $net,
                 (float) ($pricing['discount_percent'] ?? 0),
                 (float) ($pricing['vat_rate'] ?? 17),
                 (bool) ($company['in_vat_system'] ?? true),
             );
+            $totals = $total(array_sum(array_column($pricing['lots'], 'net')));
+            // Obrazac za cijenu se daje za svaki lot posebno: u njega idu samo iznosi tog lota.
+            foreach ($pricing['lots'] as $lot) {
+                if ($lot['lot'] !== '' && $lot['net'] > 0) {
+                    $values = OfferValues::values($company, $tender, $total($lot['net']), $pricing, $lot['label']);
+                    $lots[$lot['lot']] = array_filter($values, fn ($key) => str_starts_with($key, 'ponuda.'), ARRAY_FILTER_USE_KEY);
+                }
+            }
             foreach ($pricing['lots'] as $lot) {
                 foreach ($lot['sections'] as $section) {
                     $categories[] = ['title' => $section['title'], 'net' => OfferPricing::money($section['net'])];
@@ -167,6 +177,7 @@ class OfferController extends Controller
         return response()->json([
             'values' => OfferValues::values($company, $tender, $totals, $pricing),
             'categories' => $categories,
+            'lots' => (object) $lots,
             'has_pricing' => $totals !== null,
             'vat_rate' => (float) ($pricing['vat_rate'] ?? 17),
         ]);

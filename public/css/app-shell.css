@@ -1712,3 +1712,12 @@ body.tk-app .tk-fill-field input[type="text"]::placeholder { color: rgba(150,90,
 .tk-fill-del { border: 0; background: #d04437; color: #fff; border-radius: 50%; width: 16px; height: 16px; font-size: 12px; cursor: pointer; padding: 0; margin-left: 2px; }
 .tk-fill-field:hover .tk-fill-grip, .tk-fill-field:hover .tk-fill-del, .tk-fill-field:focus-within .tk-fill-grip, .tk-fill-field:focus-within .tk-fill-del { visibility: visible; }
 @media (max-width: 720px) { .tk-pdffill-bar { flex-direction: column; align-items: stretch; } .tk-pdffill-title span { display: none; } .tk-pdffill-body { padding: 12px; } }
+
+/* Nalog: dugmad za backup (na mobitelu se slažu jedno ispod drugog) */
+.tk-backup-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: 0 0 auto; }
+@media (max-width: 600px) { .tk-backup-actions { flex: 0 1 auto; } }
+
+/* Izmjene TD: ostatak spiska promjena na klik */
+.tk-changes-more { margin-top: 10px; }
+.tk-changes-more summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--tk-brand); margin-bottom: 8px; }
+.tk-change.is-risk .tk-change-icon, .tk-change.is-requirement_changed .tk-change-icon, .tk-change.is-document_changed .tk-change-icon { background: var(--tk-warning-soft); color: var(--tk-warning); }

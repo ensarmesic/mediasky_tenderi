@@ -4,8 +4,11 @@ namespace App\Jobs;
 
 use App\Models\TenderAnalysis;
 use App\Models\TenderDocument;
+use App\Services\Offers\TdAnnexes;
 use App\Services\TenderAi\AiUsage;
 use App\Services\TenderAi\AmendmentDiff;
+use App\Services\TenderAi\AnalysisRevision;
+use App\Services\TenderAi\ItemCheck;
 use App\Services\TenderAi\TenderAiClient;
 use App\Services\TenderAi\TenderAiException;
 use App\Services\TenderAi\TenderAnalysisSchema;
@@ -47,6 +50,10 @@ class AnalyzeTenderJob implements ShouldQueue
             $result = $ai->analyze($analysis);
             AiUsage::record($result, 'analysis', $analysis->user_id, $analysis->id);
             $data = $result->content;
+            // Razlike koje je aplikacija primijenila na prethodnu analizu (AnalysisRevision).
+            $applied = $data['_revision'] ?? null;
+            unset($data['_revision']);
+            $data = $this->checkItems($analysis, $data);
             $title = trim($data['overview']['title'] ?? '');
 
             // Ponovna analiza nakon izmjene TD (ili "Ponovi analizu"): šta se promijenilo, a označene stavke
@@ -55,13 +62,15 @@ class AnalyzeTenderJob implements ShouldQueue
             $progress = [];
             $revisions = $analysis->revisions ?? [];
             if (is_array($previous) && $previous) {
-                $progress = AmendmentDiff::remapProgress($analysis->progress ?? [], TenderAnalysisSchema::normalize($previous), $data);
+                $progress = $applied
+                    ? AnalysisRevision::remapProgress($analysis->progress ?? [], $applied['map'], $applied['updated'])
+                    : AmendmentDiff::remapProgress($analysis->progress ?? [], TenderAnalysisSchema::normalize($previous), $data);
                 $since = end($revisions)['at'] ?? null;
                 $revisions[] = [
                     'at' => now()->toIso8601String(),
                     'documents' => TenderDocument::where('analysis_id', $analysis->id)->where('role', TenderDocument::ROLE_AMENDMENT)
                         ->when($since, fn ($q) => $q->where('created_at', '>', $since))->pluck('original_name')->all(),
-                    'changes' => AmendmentDiff::compare($previous, $data),
+                    'changes' => $applied ? $applied['changes'] : AmendmentDiff::compare($previous, $data),
                 ];
             }
 
@@ -90,6 +99,18 @@ class AnalyzeTenderJob implements ShouldQueue
             return;
         }
 
+    }
+
+    /** Provjera količina prema PDF-u. Analiza je već plaćena, pa je greška u provjeri ne smije oboriti. */
+    private function checkItems(TenderAnalysis $analysis, array $data): array
+    {
+        try {
+            return ItemCheck::annotate($data, app(TdAnnexes::class)->priceFormText($analysis->id));
+        } catch (\Throwable $e) {
+            Log::warning('Provjera predmjera nije urađena', ['analysis' => $analysis->id, 'error' => $e->getMessage()]);
+
+            return $data;
+        }
     }
 
     /** Poziva se i kad radnik prekine posao (timeout, pad procesa). */

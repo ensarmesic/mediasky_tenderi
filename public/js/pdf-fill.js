@@ -105,6 +105,14 @@
     return lines;
   }
 
+  /** "______ + ____/100": crta za iznos slovima i crta za feninge su dva polja. */
+  function plusBetween(line, from, to) {
+    return line.items.some((it) => [...it.str].some((ch, i) => {
+      const x = it.x + (it.w / Math.max(1, it.str.length)) * (i + 0.5);
+      return ch === "+" && x > from - 2 && x < to + 2;
+    }));
+  }
+
   /** Crte za upis ("_____", "[___/____/___]") u redu, s pozicijom i širinom. */
   function blankRuns(line) {
     const runs = [];
@@ -122,7 +130,7 @@
     const merged = [];
     for (const run of runs.sort((a, b) => a.x - b.x)) {
       const last = merged[merged.length - 1];
-      if (last && run.x - (last.x + last.w) < 14 && Math.abs(run.y - last.y) < 2) {
+      if (last && run.x - (last.x + last.w) < 14 && Math.abs(run.y - last.y) < 2 && !plusBetween(line, last.x + last.w, run.x)) {
         last.w = run.x + run.w - last.x;
         last.segments.push(...run.segments);
       } else {
@@ -143,28 +151,35 @@
    */
   function rules(v) {
     return [
-      { re: /obavjestenja na portalu/, kind: "blank", values: [v["tender.broj_obavjestenja"]], hints: ["broj obavještenja"] },
+      { re: /obavjestenja (na|sa) portal/, kind: "blank", values: [v["tender.broj_obavjestenja"]], hints: ["broj obavještenja"] },
       { re: /obavjestenja o nabavci/, kind: "blank", values: [v["tender.broj_obavjestenja"], v["tender.datum_obavjestenja"]], hints: ["broj obavještenja", "datum objave"] },
       { re: /^broj nabavke\b/, kind: "blank", values: [v["tender.broj"]], hints: ["broj nabavke"] },
       { re: /^(broj ponude|ponuda br)/, kind: "auto", values: [""], hints: ["broj ponude"] },
       { re: /^datum\b/, kind: "blank", values: [""], hints: ["datum"] },
+      { re: /^procenat ponudenog popusta/, kind: "blank", span: 1, values: [String(v["ponuda.popust_procenat"] || "").replace(/\s*%$/, ""), money(v["ponuda.popust"])], hints: ["% popusta", "iznos popusta"] },
+      { re: /^popustom bez pdv/, kind: "cell", values: [money(v["ponuda.cijena_s_popustom"])] },
       { re: /sa ukljucenim popustom|sa popustom bez pdv/, kind: "auto", values: [money(v["ponuda.cijena_s_popustom"])] },
       { re: /^popust\b|popust koji dajemo/, kind: "auto", values: [money(v["ponuda.popust"])] },
       { re: /^(\d\.\s*)?cijena nase ponude bez pdv|^ukupna cijena u km bez pdv|^ukupno bez pdv/, kind: "auto", values: [money(v["ponuda.cijena_bez_pdv"])] },
       { re: /^pdv na cijenu|^pdv \(|^iznos pdv/, kind: "auto", values: [money(v["ponuda.pdv"])] },
       { re: /ukupna cijena za ugovor|^ukupno cijena u km sa|^ukupno sa pdv/, kind: "auto", values: [money(v["ponuda.ukupno"])] },
+      { re: /^\(?slovima.*\/\s*100/, kind: "blank", values: [money(v["ponuda.slovima"]).replace(/\s+i\s+\d{2}\/100$/, ""), (/(\d{2})\/100/.exec(v["ponuda.slovima"] || "") || [])[1]], hints: ["iznos slovima", "feninga"] },
       { re: /^\(?slovima/, kind: "blank", values: [money(v["ponuda.slovima"])], hints: ["iznos slovima"] },
       { re: /rok placanja/, kind: "blank", values: [v["ponuda.rok_placanja"]], hints: ["broj dana"] },
       { re: /ova ponuda vazi/, kind: "blank", span: 2, values: [v["ponuda.rok_vazenja"], v["ponuda.rok_vazenja_slovima"], v["ponuda.vazi_do"]], hints: ["broj dana", "dana slovima", "datum"] },
       { re: /ime i prezime osobe koja je ovlastena|ovlastena osoba za potpis/, kind: "blank", span: 1, values: [v["firma.ovlasteno_lice"]], hints: ["ime i prezime"] },
       { re: /^mjesto i datum/, kind: "blank", values: [v["mjesto"] ? `${v["mjesto"]}, ` : ""], hints: ["mjesto i datum"] },
+      // Varijanta obrasca u kojoj položaj i naziv firme imaju svaki svoju crtu.
+      { re: /^ja,? nizepotpisani/, page: /naznaciti polozaj/, kind: "blank", span: 6,
+        values: [v["firma.ovlasteno_lice"], v["firma.lk_broj"], v["firma.lk_izdata"], v["firma.funkcija"], v["firma.naziv"], v["firma.id_broj"], v["mjesto"], v["firma.adresa"]],
+        hints: ["ime i prezime", "broj lične karte", "izdata od", "položaj", "naziv firme", "ID broj", "grad/općina", "ulica i broj"] },
       { re: /^ja,? nizepotpisani/, kind: "blank", span: 4,
         values: [v["firma.ovlasteno_lice"], v["firma.lk_broj"], v["firma.lk_izdata"], join(v["firma.funkcija"], v["firma.naziv"]), v["firma.id_broj"], v["mjesto"], v["firma.adresa"]],
         hints: ["ime i prezime", "broj lične karte", "izdata od", "položaj, naziv firme", "ID broj", "grad/općina", "ulica i broj"] },
       { re: /navesti tacan naziv ugovornog organa/, kind: "blank", values: [authorityName(v["tender.ugovorni_organ"])], hints: ["ugovorni organ"] },
       { re: /objavljeno obavjestenje o javnoj nabavci/, kind: "blank", values: [v["tender.broj_obavjestenja"]], hints: ["broj obavještenja"] },
       { re: /sluzbenom glasniku bih.? broj/, kind: "blank", values: [""], hints: ["broj Sl. glasnika"] },
-      { re: /^kandidat\s*\/\s*ponudac\b/, kind: "blank", values: [v["firma.naziv"]], hints: ["naziv firme"] },
+      { re: /^(\d\.\s*)?kandidat\s*\/\s*ponudac\b/, kind: "blank", values: [v["firma.naziv"]], hints: ["naziv firme"] },
       { re: /^naziv ugovora\b/, kind: "auto", values: [v["tender.naziv"]] },
       { re: /^naziv i sjediste ponudaca/, kind: "cell", values: [join(v["firma.naziv"], v["firma.sjediste"])] },
       { re: /^naziv (ponudaca|dobavljaca)\b/, kind: "auto", values: [v["firma.naziv"]] },
@@ -173,9 +188,10 @@
       { re: /^(idb\s*\/\s*jib|id broj|jib|identifikacioni broj)\b/, kind: "auto", values: [v["firma.id_broj"]] },
       { re: /^pdv broj/, kind: "auto", values: [v["firma.pdv_broj"]] },
       { re: /ziro racun|transakcijsk/, kind: "auto", values: [v["firma.racun"]] },
-      { re: /u sistemu pdv/, kind: "auto", values: [v["firma.u_sistemu_pdv"]] },
-      { re: /^e ?-? ?mail/, kind: "auto", values: [v["firma.email"]] },
-      { re: /^kontakt osoba/, kind: "auto", values: [v["firma.kontakt_osoba"]] },
+      { re: /^(da li je )?ponudac u sistemu pdv|^u sistemu pdv/, kind: "auto", values: [v["firma.u_sistemu_pdv"]] },
+      { re: /^e ?-? ?mail[^@]*$/, kind: "auto", values: [v["firma.email"]] },
+      { re: /^ime i prezime:?$/, kind: "cell", values: [v["firma.kontakt_osoba"]] },
+      { re: /^kontakt osoba[:\s_]*$/, kind: "auto", values: [v["firma.kontakt_osoba"]] },
       { re: /^(broj telefona|telefon)\b/, kind: "auto", values: [v["firma.telefon"]] },
       { re: /^(broj faksa|faks|fax)\b/, kind: "auto", values: [v["firma.faks"]] },
     ];
@@ -255,19 +271,62 @@
     return widest + 14;
   }
 
-  function detectFields(lines, values, categories, verticals = []) {
+  /** Vrijednosti za jedan prilog. U obrazac jednog lota nikad ne ide zbir svih lotova: bez cijena tog lota iznosi ostaju prazni. */
+  function partValues(data, lot) {
+    const values = { ...(data.values || {}) };
+    if (!lot) return values;
+    Object.keys(values).filter((key) => /^ponuda\.(cijena|popust|pdv|ukupno|slovima)/.test(key)).forEach((key) => { values[key] = ""; });
+    return { ...values, ...(data.lots?.[lot] || {}) };
+  }
+
+  /** Red "LOT 2" u tabeli cijena po lotovima (bez PDV-a, popust, s popustom, PDV, ukupno). */
+  function lotRowFields(line, lots, verticals) {
+    const lot = /^lot\s*-?\s*(\d{1,2})$/.exec(line.norm)?.[1];
+    const sums = lot && lots?.[lot];
+    if (!sums) return [];
+    // Linije visoke skoro kao stranica su okvir lista, a ne ivice ćelija.
+    const edges = verticals.filter((v) => v.y2 - v.y1 < 600 && v.y1 - 3 <= line.y && line.y <= v.y2 + 3 && v.x >= line.right - 1).map((v) => v.x)
+      .sort((a, b) => a - b).filter((x, i, all) => i === 0 || x - all[i - 1] > 10);
+    if (edges.length !== 6) return [];
+    return ["cijena_bez_pdv", "popust", "cijena_s_popustom", "pdv", "ukupno"].map((key, i) => (
+      { x: edges[i] + 5, y: line.y, size: Math.min(11, line.size), text: money(sums[`ponuda.${key}`]), hint: "", maxWidth: edges[i + 1] - edges[i] - 8 }));
+  }
+
+  /** Tekst odmah lijevo i desno od crte, bez razmaka i crta ("01/2-04-89-____/26" -> ["01/2-04-89-", "/26"]). */
+  function around(line, run) {
+    // Dijelovi reda su odvojene riječi: između njih ide razmak.
+    const chars = line.items.flatMap((it) => [...it.str, " "].map((ch, i) => ({ ch, x: it.x + (it.w / Math.max(1, it.str.length)) * (i + 0.5) })))
+      .sort((a, b) => a.x - b.x);
+    const left = chars.filter((c) => c.x < run.x).map((c) => c.ch).join("");
+    const right = chars.filter((c) => c.x > run.x + run.w).map((c) => c.ch).join("");
+    return [/[^\s_]*$/.exec(left.replace(/[\s_]+$/, ""))[0], /^[^\s_,;)]*/.exec(right.replace(/^[\s_]+/, ""))[0]];
+  }
+
+  /** Dio broja ili datuma koji je na obrascu već odštampan ne upisuje se ponovo. */
+  function withoutPrinted(value, [before, after]) {
+    let text = value;
+    if (before.length > 2 && /\d/.test(before) && text.startsWith(before)) text = text.slice(before.length);
+    const tail = after.replace(/\.$/, "");
+    if (tail.length > 2 && /\d/.test(tail) && text.replace(/\.$/, "").endsWith(tail)) text = text.replace(/\.$/, "").slice(0, -tail.length);
+    return text;
+  }
+
+  function detectFields(lines, values, categories, verticals = [], lots = null) {
     const fields = [];
+    // Tabela po lotovima samo kad su kolone zaista cijena, popust i PDV.
+    if (lots && lines.some((l) => /popust/.test(l.norm)) && lines.some((l) => /iznos pdv/.test(l.norm))) lines.forEach((line) => fields.push(...lotRowFields(line, lots, verticals)));
     const runsByLine = lines.map(blankRuns);
     const used = new Set();
     const ruleList = rules(values);
     const recap = categories.map((c) => ({ key: norm(c.title).replace(/^([ivxlcdm]+|\d+)[.)\s-]+/, ""), net: c.net }));
     // Zbirovi kategorija samo u rekapitulaciji (ispod njenog naslova), ne u naslovima kategorija tabele stavki.
+    const pageText = lines.map((l) => l.norm).join(" ");
     const recapStart = lines.findIndex((l) => /rekapitulacij/.test(l.norm));
 
     lines.forEach((line, index) => {
       if (used.has(index)) return;
       const label = line.norm.replace(/^\[|\]$/g, "");
-      let rule = ruleList.find((r) => r.re.test(label));
+      let rule = ruleList.find((r) => r.re.test(label) && (!r.page || r.page.test(pageText)));
       let values;
       let hints = [];
       if (rule) {
@@ -297,8 +356,15 @@
           if (!run) return;
           run.used = true;
           const size = Math.min(11, run.size);
+          const runLine = lines.find((l) => Math.abs(l.y - run.y) < 2.5);
+          if (value && runLine) value = withoutPrinted(String(value), around(runLine, run));
           const date = /^(\d{1,2})\.(\d{1,2})\.(\d{4})\.?$/.exec(String(value || ""));
           // "[___/____/___]": dan, mjesec i godina svaki na svoju crtu.
+          const short = /^(\d{1,2})\.(\d{1,2})$/.exec(String(value || ""));
+          if (short && run.segments.length === 2) {
+            run.segments.forEach((seg, k) => fields.push({ x: seg.x + 1, y: run.y + 1.5, size, text: short[k + 1], hint: "" }));
+            return;
+          }
           if (date && run.segments.length === 3) {
             run.segments.forEach((seg, k) => fields.push({ x: seg.x + 1, y: run.y + 1.5, size, text: date[k + 1], hint: "" }));
             return;
@@ -414,7 +480,7 @@
           if (!page.rotate) {
             const lines = textLines(await page.getTextContent());
             const verticals = await verticalLines(page, pdfjs.OPS).catch(() => []);
-            detectFields(lines, data.values || {}, data.categories || [], verticals).forEach((f) => addField(info, fit(f)));
+            detectFields(lines, partValues(data, part.lot), part.lot ? [] : data.categories || [], verticals, data.lots).forEach((f) => addField(info, fit(f)));
           }
           layer.addEventListener("pointerdown", (event) => {
             if (event.target !== layer) return;
@@ -546,5 +612,5 @@
     }
   }
 
-  window.TkPdfFill = { open, _detect: { textLines, blankRuns, detectFields, norm } };
+  window.TkPdfFill = { open, _detect: { textLines, blankRuns, detectFields, norm, partValues } };
 })();

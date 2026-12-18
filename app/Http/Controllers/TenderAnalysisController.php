@@ -753,6 +753,8 @@ class TenderAnalysisController extends Controller
     {
         $analysis = $this->findAnalysis($request, $id);
         $items = $analysis->result ? TenderAnalysisSchema::normalize($analysis->result)['items'] : [];
+        // Računa se prije izbora lota: i kad se uvozi samo jedan, kategorija mora nositi oznaku lota zbog obrasca za cijenu.
+        $multipleLots = count(array_unique(array_filter(array_map(fn ($i) => trim((string) ($i['lot'] ?? '')), $items)))) > 1;
         $lot = trim((string) $request->query('lot', ''));
         if ($lot !== '') {
             $items = array_values(array_filter($items, fn ($item) => trim((string) ($item['lot'] ?? '')) === $lot));
@@ -761,7 +763,6 @@ class TenderAnalysisController extends Controller
             return $this->error('no_items', 'Analiza ne sadrži stavke predmjera.', 422);
         }
 
-        $multipleLots = count(array_unique(array_filter(array_map(fn ($i) => trim((string) ($i['lot'] ?? '')), $items)))) > 1;
         $rows = array_map(function (array $item) use ($multipleLots) {
             $code = rtrim(trim((string) ($item['item_code'] ?? '')), '.');
             $description = trim((string) ($item['description'] ?? ''));
@@ -770,7 +771,7 @@ class TenderAnalysisController extends Controller
                 $code = '';
             }
             $category = trim((string) ($item['category'] ?? '')) ?: 'Stavke iz dokumentacije';
-            $itemLot = trim((string) ($item['lot'] ?? ''));
+            $itemLot = trim(preg_replace('/^lot[\s.\-]*/iu', '', (string) ($item['lot'] ?? '')) ?? '');
             if ($multipleLots && $itemLot !== '') {
                 $category = "Lot {$itemLot} – {$category}";
             }

@@ -280,7 +280,7 @@ class TenderAnalysisApiTest extends TestCase
             ->assertJsonPath('rows.1.qty', '1')
             ->assertJsonPath('rows.1.description2', 'HP');
 
-        $session->getJson("/api/analyses/{$id}/calculator-import?lot=2")->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.category', 'Toneri');
+        $session->getJson("/api/analyses/{$id}/calculator-import?lot=2")->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.category', 'Lot 2 – Toneri');
         $session->getJson("/api/analyses/{$id}/calculator-import?lot=9")->assertStatus(422);
     }
 

@@ -46,6 +46,78 @@ class TdAnnexesTest extends TestCase
         $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}/fill-values")->assertNotFound();
     }
 
+    public function test_importing_one_lot_keeps_its_label_for_the_price_form(): void
+    {
+        $user = User::create(['name' => 'U', 'username' => 'uvoz', 'email' => 'u@test.local', 'password' => 'secret12', 'is_admin' => false, 'is_active' => true]);
+        $item = fn (string $lot) => ['lot' => $lot, 'category' => 'Radovi', 'description' => "Stavka {$lot}", 'unit' => 'm', 'quantity' => '1'];
+        $analysis = TenderAnalysis::create(['user_id' => $user->id, 'title' => 'Kanali', 'status' => 'completed', 'result' => ['items' => [$item('1'), $item('2')]]]);
+
+        $rows = $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/calculator-import?lot=2")->assertOk()->json('rows');
+
+        $this->assertSame(['Lot 2 – Radovi'], array_column($rows, 'category'));
+    }
+
+    public function test_heading_repeated_on_every_page_is_still_an_annex(): void
+    {
+        $result = (new TdAnnexes())->detect(["Izmjena TD\nBroj 1", "PRILOG 3.\nOBRAZAC ZA CIJENU", "PRILOG 3.\nPOZ OPIS", "PRILOG 3.\nREKAPITULACIJA"]);
+
+        $this->assertSame([['3', 2, 4]], array_map(fn ($a) => [$a['number'], $a['from'], $a['to']], $result['annexes']));
+    }
+
+    public function test_annex_published_again_in_amendment_replaces_the_old_one(): void
+    {
+        $documents = TdAnnexes::markReplaced([
+            ['name' => 'TD.pdf', 'role' => 'td', 'annexes' => [['number' => '2'], ['number' => '3', 'lot' => '1'], ['number' => '3', 'lot' => '2']]],
+            ['name' => 'Izmjena.pdf', 'role' => 'amendment', 'annexes' => [['number' => '3', 'lot' => '2']]],
+        ]);
+
+        $this->assertSame([null, null, 'Izmjena.pdf'], array_map(fn ($a) => $a['replaced_by'] ?? null, $documents[0]['annexes']));
+        $this->assertArrayNotHasKey('replaced_by', $documents[1]['annexes'][0]);
+    }
+
+    public function test_fill_values_are_separate_for_each_lot_and_empty_without_prices(): void
+    {
+        $user = User::create(['name' => 'L', 'username' => 'lot', 'email' => 'l@test.local', 'password' => 'secret12', 'is_admin' => false, 'is_active' => true]);
+        $analysis = TenderAnalysis::create(['user_id' => $user->id, 'title' => 'Kanali', 'status' => 'completed', 'result' => ['overview' => ['title' => 'Kanali']]]);
+        $fill = function (string $price1, string $price2) use ($user, $analysis) {
+            $row = fn ($lot, $price) => ['category' => "Lot {$lot} – Radovi", 'description' => 'x', 'unit' => 'm', 'qty' => '10', 'price' => $price];
+            $state = ['tenderName' => 'Kanali', 'vatRate' => 17, 'categories' => [], 'rows' => [$row(1, $price1), $row(2, $price2)]];
+            \Illuminate\Support\Facades\DB::table('app_state')->updateOrInsert(['user_id' => $user->id], ['payload' => json_encode(['allTenders' => [['analysisId' => $analysis->id, 'state' => $state]]])]);
+
+            return $this->withSession(['user_id' => $user->id])->getJson("/api/analyses/{$analysis->id}/fill-values")->assertOk()->json();
+        };
+
+        $priced = $fill('100', '');
+        $this->assertSame('1.170,00', $priced['lots']['1']['ponuda.ukupno']);
+        $this->assertArrayNotHasKey('2', $priced['lots']);
+
+        $empty = $fill('', '');
+        $this->assertFalse($empty['has_pricing']);
+        $this->assertArrayNotHasKey('ponuda.ukupno', $empty['values']);
+    }
+
+    public function test_annexes_in_brackets_after_footer_without_spaces_and_split_by_lot(): void
+    {
+        $footer = "GradŽivinice–Ul.A.Izetbegovićabr.28\nE-mail:info@grad.ba\n";
+        $result = (new TdAnnexes())->detect([
+            "{$footer}1\nTENDERSKADOKUMENTACIJA",
+            "{$footer}2\nPRILOZI:\nANEKS1.Obavještenjeonabavci–sažetak\nANEKS3.Obrazaczacijenuponude(zasvakiLotposebno)\nANEKS5.ObrazacIzjaveoispunjenostiuslovaizčlana45.ZJNBiH\nANEKS9.Nacrt/urnekugovora",
+            "{$footer}3\n(Aneks3.)\nOBRAZACZACIJENUPONUDE\n“OdvodnjauMZBašigovci”-Lot1\nNazivponuđača:",
+            "{$footer}4\nUKUPNOBEZPDV-a:",
+            "{$footer}5\n(Aneks3.)\nOBRAZACZACIJENUPONUDE\n“Ucjevljenjekanala”-Lot2",
+            "{$footer}6\n(Aneks5.)\nIzjava",
+            "{$footer}7\n(ANEKS9)\n–NACRT(URNEK)UGOVORA–zasegment/Lot___",
+        ]);
+
+        $this->assertSame([
+            ['Obrazac za cijenu ponude – Lot 1', 'form', 3, 4],
+            ['Obrazac za cijenu ponude – Lot 2', 'form', 5, 5],
+            ['Obrazac Izjave o ispunjenosti uslova iz člana 45. ZJN BiH', 'form', 6, 6],
+            ['Nacrt/urnek ugovora', 'contract', 7, 7],
+        ], array_map(fn ($a) => [$a['title'], $a['kind'], $a['from'], $a['to']], $result['annexes']));
+        $this->assertSame(['Obavještenje o nabavci – sažetak'], array_column($result['missing'], 'title'));
+    }
+
     public function test_annexes_are_found_by_page_heading_and_named_from_td_list(): void
     {
         $pages = [

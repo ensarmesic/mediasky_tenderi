@@ -737,6 +737,13 @@
   html body.tk-calculator .summary { grid-template-columns: 1fr !important; }
 }
 
+/* Mobitel: pretraga, filter i dugmad iznad tabele jedno ispod drugog */
+@media screen and (max-width: 600px) {
+  html body.tk-calculator .table-controls { grid-template-columns: minmax(0, 1fr) !important; }
+  html body.tk-calculator .table-view-actions { grid-column: 1 !important; flex-wrap: wrap !important; }
+  html body.tk-calculator .row-quality-summary { justify-self: start !important; }
+}
+
 /* ==========================================================================
    Desktop "fit" prikaz: cijela tabela stane u sirinu ekrana, bez horizontalnog skrola
    ========================================================================== */

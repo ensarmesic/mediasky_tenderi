@@ -58,11 +58,17 @@ class ClaudeTenderAiClient implements TenderAiClient
     {
         $documents = $analysis->documents()->get();
 
-        return $this->withFreshFilesOnFailure($documents, function () use ($documents) {
-            // Dokumentacija ide u keš: izdvajanje obrazaca odmah poslije analize čita je iz keša (~10% cijene).
-            $content = $this->documentBlocks($documents, cacheLast: true);
+        // Izmjena TD ili ponovljena analiza: ažurira se postojeća analiza, ne piše se nova.
+        $previous = $analysis->previous_result ? TenderAnalysisSchema::normalize($analysis->previous_result) : null;
+        $since = collect($analysis->revisions ?? [])->last()['at'] ?? null;
+        $newDocuments = $documents->where('role', TenderDocument::ROLE_AMENDMENT)
+            ->filter(fn ($d) => !$since || $d->created_at?->gt($since))->pluck('original_name')->values()->all();
+
+        return $this->withFreshFilesOnFailure($documents, function () use ($documents, $previous, $newDocuments) {
+            // Bez keša: upis u keš poskupljuje ulaz 25%, a isti zahtjev se ne ponavlja (pitanja koriste drugi model).
+            $content = $this->documentBlocks($documents, cacheLast: false);
             $content[] = ['type' => 'text', 'text' => TenderAnalysisSchema::analysisInstruction(count($documents))
-                ."\n\n".TenderAnalysisSchema::outputFormatInstruction()];
+                ."\n\n".($previous ? AnalysisRevision::instruction($previous, $newDocuments) : TenderAnalysisSchema::outputFormatInstruction())];
 
             $message = $this->stream(
                 task: 'analysis',
@@ -77,6 +83,12 @@ class ClaudeTenderAiClient implements TenderAiClient
             $decoded = self::decodeJsonObject($this->text($message));
             if ($decoded === null) {
                 throw new TenderAiException('invalid_output');
+            }
+
+            if ($previous) {
+                $revision = AnalysisRevision::apply($previous, $decoded) ?? throw new TenderAiException('invalid_output');
+
+                return $this->result($revision['content'] + ['_revision' => array_diff_key($revision, ['content' => 1])], $message);
             }
 
             return $this->result(TenderAnalysisSchema::normalize($decoded), $message);

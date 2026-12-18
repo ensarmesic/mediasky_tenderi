@@ -57,6 +57,10 @@ class TenderAnalysisSchemaTest extends TestCase
         $this->assertStringContainsString('750 KM', $prompt);
         $this->assertStringContainsString('Izmjene i ispravke TD imaju prednost', $prompt);
         $this->assertStringContainsString('evidence_stage', TenderAnalysisSchema::analysisInstruction(2));
+        $instruction = TenderAnalysisSchema::analysisInstruction(2);
+        foreach (['Provjera količina', 'unutrašnje umjesto vanjskih mjera', 'najraniji dozvoljeni datum', 'tačno kako piše u obrascu i rekapitulaciji', 'napomenama ispod obrazaca'] as $rule) {
+            $this->assertStringContainsString($rule, $instruction);
+        }
     }
 
     public function test_schema_stays_strict_for_structured_outputs(): void

@@ -42,7 +42,7 @@
 
   const TABS = [
     { key: "pregled", label: "Pregled" },
-    { key: "uslovi", label: "Uslovi", count: (r) => r.requirements.length },
+    { key: "uslovi", label: "Uslovi", count: (r) => r.requirements.filter((x) => !isExecution(x)).length },
     { key: "dokumenti", label: "Dokumenti za ponudu", count: (r) => r.required_documents.length },
     { key: "rokovi", label: "Rokovi", count: (r) => r.deadlines.length },
     { key: "stavke", label: "Stavke", count: (r) => r.items.length },
@@ -115,9 +115,12 @@
     return state.analysis?.progress?.[`${section}.${index}`] || null;
   }
 
+  /** Tehnički zahtjev bez dokaza uz ponudu ne prikazuje se u uslovima: to su osobine stavki predmjera (isto pravilo u TenderAnalysis). */
+  const isExecution = (r) => r.category === "technical_specification" && r.evidence_stage !== "with_offer";
+
   function counts(section) {
-    const list = result()?.[section] || [];
-    const done = list.filter((_, i) => progressOf(section, i)?.done).length;
+    const list = (result()?.[section] || []).map((x, i) => ({ x, i })).filter(({ x }) => section !== "requirements" || !isExecution(x));
+    const done = list.filter(({ i }) => progressOf(section, i)?.done).length;
     return { done, total: list.length, percent: list.length ? Math.round((done / list.length) * 100) : 0 };
   }
 
@@ -227,7 +230,7 @@
     dialog.showModal();
   }
 
-  const CHANGE_ICONS = { deadline: "calendar", deadline_added: "calendar", requirement_added: "check", requirement_removed: "trash", document_added: "file", document_removed: "trash", guarantee: "shield", items: "list", item: "list", amendment: "note", overview: "info" };
+  const CHANGE_ICONS = { deadline: "calendar", deadline_added: "calendar", requirement_added: "check", requirement_removed: "trash", requirement_changed: "refresh", document_added: "file", document_removed: "trash", document_changed: "refresh", risk: "alert", guarantee: "shield", items: "list", item: "list", amendment: "note", overview: "info" };
 
   /** Kartica s promjenama nakon izmjene TD (najnovija izmjena + ranije). */
   function revisionsCard() {
@@ -238,7 +241,7 @@
       const docs = (rev.documents || []).length ? rev.documents.map((d) => escapeHtml(d)).join(", ") : "ponovljena analiza";
       const changes = rev.changes || [];
       return `<div class="tk-revision"><div class="tk-small tk-muted" style="margin-bottom:8px">${escapeHtml(formatDate(rev.at, true))} · ${docs}</div>
-        ${changes.length ? `<ul class="tk-changes">${changes.slice(0, open ? 40 : 12).map(row).join("")}</ul>${!open && changes.length > 12 ? `<div class="tk-small tk-muted">i još ${changes.length - 12}…</div>` : ""}` : '<p class="tk-small" style="margin:0">Nema promjena u rokovima, uslovima, dokumentima, garancijama ni predmjeru.</p>'}</div>`;
+        ${changes.length ? `<ul class="tk-changes">${changes.slice(0, open ? changes.length : 12).map(row).join("")}</ul>${!open && changes.length > 12 ? `<details class="tk-changes-more"><summary>Prikaži još ${changes.length - 12}</summary><ul class="tk-changes">${changes.slice(12).map(row).join("")}</ul></details>` : ""}` : '<p class="tk-small" style="margin:0">Nema promjena u rokovima, uslovima, dokumentima, garancijama ni predmjeru.</p>'}</div>`;
     };
     const latest = revisions[0];
     return `<section class="tk-card tk-revisions" style="margin-bottom:20px">
@@ -585,16 +588,14 @@
       return;
     }
     const c = counts("requirements");
-    const groups = Object.keys(CATEGORY_LABELS).map((cat) => ({
-      cat,
-      items: reqs.map((r, i) => ({ r, i })).filter(({ r }) => r.category === cat),
-    })).filter((g) => g.items.length);
+    const all = reqs.map((r, i) => ({ r, i })).filter(({ r }) => !isExecution(r));
+    const groups = Object.keys(CATEGORY_LABELS).map((cat) => ({ label: CATEGORY_LABELS[cat], items: all.filter(({ r }) => r.category === cat) })).filter((g) => g.items.length);
 
     const html = groups.map((g) => {
       const visible = g.items.filter(({ r, i }) => passesFilter("requirements", i, [r.title, r.description, r.evidence, r.source].join(" ")));
       if (!visible.length) return "";
       const done = g.items.filter(({ i }) => progressOf("requirements", i)?.done).length;
-      return `<div class="tk-group"><div class="tk-group-title">${escapeHtml(CATEGORY_LABELS[g.cat])}<span class="tk-muted">${done}/${g.items.length}</span></div>
+      return `<div class="tk-group"><div class="tk-group-title">${escapeHtml(g.label)}<span class="tk-muted">${done}/${g.items.length}</span></div>
         ${visible.map(({ r, i }) => checkItem("requirements", i, r.title,
           `${r.description ? `<div class="tk-check-desc">${escapeHtml(r.description)}</div>` : ""}${r.evidence ? `<div class="tk-check-evidence"><b>Dokaz:</b> ${escapeHtml(r.evidence)}</div>` : ""}<div class="tk-row" style="gap:4px 14px">${source(r.source)}${legal(r.legal_basis)}</div>`,
           `${r.mandatory ? '<span class="tk-badge tk-badge-danger no-dot">Obavezno</span>' : '<span class="tk-badge no-dot">Neobavezno</span>'}${stageBadge(r.evidence_stage)}`)).join("")}
@@ -924,8 +925,10 @@
     ["info", "Informativno", ""],
   ];
 
+  /** Svi prilozi redom po broju; obrazac iz izmjene dolazi na mjesto onog koji zamjenjuje. */
   function annexParts() {
-    return (state.annexes || []).flatMap((doc) => (doc.annexes || []).map((a) => ({ ...a, doc })));
+    return (state.annexes || []).flatMap((doc) => (doc.annexes || []).map((a) => ({ ...a, doc })))
+      .sort((a, b) => Number(a.number) - Number(b.number) || Number(!!a.replaced_by) - Number(!!b.replaced_by));
   }
 
   function annexesCard() {
@@ -934,7 +937,7 @@
     const parts = annexParts();
     const many = docs.filter((d) => (d.annexes || []).length).length > 1;
     const head = `<div class="tk-card-head"><div><div class="tk-card-title">Prilozi iz tenderske dokumentacije</div><div class="tk-card-sub">Originalne stranice iz PDF-a ugovornog organa, razvrstane po prilozima: samo odštampajte i popunite</div></div>
-      ${parts.some((a) => a.kind === "form") ? `<div class="tk-row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      ${parts.some((a) => a.kind === "form" && !a.replaced_by) ? `<div class="tk-row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">
         <button type="button" class="tk-btn tk-btn-sm" data-annex-all="form">${ICONS.download}<span>Svi obrasci (1 PDF)</span></button>
         <button type="button" class="tk-btn tk-btn-primary tk-btn-sm" data-annex-fill-all="form">${ICONS.note}<span>Popuni sve obrasce</span></button></div>` : ""}</div>`;
     if (!parts.length) {
@@ -947,10 +950,12 @@
       return `<div class="tk-annex-group"><span>${escapeHtml(label)}</span>${hint ? `<small>${escapeHtml(hint)}</small>` : ""}</div>` + list.map(({ a, index }) => {
         const pages = a.from === a.to ? `str. ${a.from}` : `str. ${a.from}–${a.to}`;
         const source = many || a.doc.role === "amendment" ? ` · ${escapeHtml(a.doc.name)}` : "";
-        const amended = a.doc.role === "amendment" ? ' <span class="tk-badge tk-badge-warning no-dot">Iz izmjene</span>' : "";
+        const amended = a.replaced_by ? ' <span class="tk-badge tk-badge-danger no-dot">Van snage</span>'
+          : a.doc.role === "amendment" ? ' <span class="tk-badge tk-badge-warning no-dot">Važeći, iz izmjene</span>' : "";
+        const replaced = a.replaced_by ? ` · zamijenjen novim: ${escapeHtml(a.replaced_by)}` : "";
         return `<div class="tk-doc-row"><span class="tk-file-icon is-pdf">pdf</span>
-          <div class="tk-list-main"><div class="tk-list-title">Prilog ${escapeHtml(a.number)} – ${escapeHtml(a.title)}${amended}</div><div class="tk-list-sub">${pages}${source}</div></div>
-          ${kind !== "bank" ? `<button type="button" class="tk-btn tk-btn-sm tk-btn-ghost" data-annex-fill="${index}" title="Upiši podatke firme, tendera i cijene u originalne stranice">${ICONS.note}<span>Popuni</span></button>` : ""}
+          <div class="tk-list-main"><div class="tk-list-title">Prilog ${escapeHtml(a.number)} – ${escapeHtml(a.title)}${amended}</div><div class="tk-list-sub">${pages}${source}${replaced}</div></div>
+          ${kind !== "bank" && !a.replaced_by ? `<button type="button" class="tk-btn tk-btn-sm tk-btn-ghost" data-annex-fill="${index}" title="Upiši podatke firme, tendera i cijene u originalne stranice">${ICONS.note}<span>Popuni</span></button>` : ""}
           <button type="button" class="tk-btn tk-btn-sm" data-annex="${index}">${ICONS.download}<span>Preuzmi PDF</span></button></div>`;
       }).join("");
     }).join("");
@@ -1017,7 +1022,7 @@
     let selected;
     let name;
     if (button.dataset.annexAll) {
-      selected = parts.filter((a) => a.kind === button.dataset.annexAll);
+      selected = parts.filter((a) => a.kind === button.dataset.annexAll && !a.replaced_by);
       name = `Prilozi ${selected.map((a) => a.number).join(", ")} - ${result()?.overview?.title || "obrasci"}`;
     } else {
       const annex = parts[Number(button.dataset.annex)];
@@ -1044,15 +1049,15 @@
     if (!button || !window.TkPdfFill) return;
     const parts = annexParts();
     const selected = button.dataset.annexFillAll
-      ? parts.filter((a) => a.kind === button.dataset.annexFillAll)
+      ? parts.filter((a) => a.kind === button.dataset.annexFillAll && !a.replaced_by)
       : [parts[Number(button.dataset.annexFill)]].filter(Boolean);
     if (!selected.length) return;
     const one = selected.length === 1 ? selected[0] : null;
-    const title = one ? `Prilog ${one.number} – ${one.title}` : `Obrasci uz ponudu (prilozi ${selected.map((a) => a.number).join(", ")})`;
+    const title = one ? `Prilog ${one.number} – ${one.title}` : `Obrasci uz ponudu (prilozi ${[...new Set(selected.map((a) => a.number))].join(", ")})`;
     window.TkPdfFill.open({
       title,
       fileName: annexFileName(`${one ? `Prilog ${one.number} - ${one.title}` : `Prilozi ${selected.map((a) => a.number).join(", ")}`} - popunjen`),
-      parts: selected.map((a) => ({ doc: a.doc, from: a.from, to: a.to })),
+      parts: selected.map((a) => ({ doc: a.doc, from: a.from, to: a.to, lot: a.lot || "" })),
       valuesUrl: `/api/analyses/${ANALYSIS_ID}/fill-values${offerQuery()}`,
     });
   });
