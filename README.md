@@ -7,7 +7,9 @@ Aplikacija za pripremu ponuda na javnim nabavkama:
 - **Pitaj Claude:** pitanja o konkretnom tenderu, s odgovorima iz dokumentacije.
 - **Provjera ponude:** kada je ponuda sklopljena, skenirana ponuda (PDF) se ubaci na stranici analize, a Claude pregleda svaku stranicu: numeraciju (preskočeni, dupli i nedostajući brojevi), parafe, potpise, pečate i ovjere, kompletnost dokumenata prema TD, garanciju, starost uvjerenja i dosljednost podataka (cijena, naziv i ID ponuđača). Izvještaj navodi svaki problem sa stranicom i uputstvom šta ispraviti.
 - **Kalkulator:** postojeći tenderski kalkulator sa svim funkcijama (kategorije, podstavke, materijali, PDV, scenariji umanjenja, Excel izvoz i uvoz u `.xlsx` formatu, ispis). Predmjer iz analize se prebacuje u kalkulator jednim klikom.
-- **Obrasci za ponudu (Word):** obrazac za dostavljanje ponude, izjave iz čl. 45, 51 i 52 ZJN, povjerljive informacije, sadržaj ponude i obrazac za cijenu, popunjeni podacima firme, tendera i cijenama iz kalkulatora (po lotovima, s popustom, PDV-om i iznosom slovima).
+- **Obrasci za ponudu:** prilozi se izdvajaju iz PDF-a tenderske dokumentacije i popunjavaju na originalnim stranicama podacima firme, tendera i cijenama iz kalkulatora. Obrazac koji je izmjena TD zamijenila označen je kao "Van snage".
+- **Lotovi:** svaki lot je zasebna ponuda, pa pri prebacivanju u kalkulator postaje zaseban tender; iznosi lotova se ne sabiraju.
+- **Izmjene TD:** nova dokumentacija ažurira postojeću analizu samo razlikama. Poslije svake analize količine, rok i prilozi se bez AI-a porede s tekstom PDF-a.
 - **Firma:** podaci firme za obrasce, arhiva dokumenata s rokovima važenja (uvjerenja iz čl. 45 važe tri mjeseca od izdavanja, čl. 72 st. 3) koja se automatski uparuje s uslovima iz tendera, i baza referenci.
 - **Procjena učešća:** Claude upoređuje uslove tendera s podacima firme, referencama i arhivom i preporučuje da li učestvovati (uz konkretne korake).
 - **Historija cijena:** kalkulator predlaže jedinične cijene iz ranijih kalkulacija za slične stavke.
@@ -36,7 +38,7 @@ php artisan queue:work --timeout=1800 --tries=1    # pozadinski radnik za Claude
 
 Bez pozadinskog radnika analize ostaju „u redu čekanja”, a aplikacija to i javlja. Nakon izmjene PHP koda radnik treba ponovo pokrenuti (`php artisan queue:restart`).
 
-Početna prijava je `admin` / `admin123` (ili `CALC_APP_USER` / `CALC_APP_PASS`); odmah promijeniti lozinku.
+Početna prijava je `CALC_APP_USER` / `CALC_APP_PASS` iz `.env`. Ako lozinka nije upisana, `migrate --seed` napravi slučajnu i ispiše je jednom.
 
 ## Claude (Anthropic API)
 
@@ -44,8 +46,8 @@ U `.env`:
 
 ```dotenv
 ANTHROPIC_API_KEY=sk-ant-...          # https://platform.claude.com/settings/keys
-ANTHROPIC_MODEL=claude-opus-5-5       # podrazumijevano
-ANTHROPIC_ANALYSIS_EFFORT=high        # low | medium | high | xhigh | max
+ANTHROPIC_MODEL=claude-sonnet-5-5     # modeli po zadatku su u .env.example
+ANTHROPIC_ANALYSIS_EFFORT=medium      # low | medium | high | xhigh | max
 QUEUE_CONNECTION=database
 ```
 
@@ -53,7 +55,7 @@ Kako radi:
 
 - Dokumenti se jednom šalju na Anthropic Files API i čuvaju se tamo najviše 90 dana (`ANTHROPIC_FILE_TTL`), kako bi pitanja mogla koristiti istu dokumentaciju bez ponovnog slanja. Brisanjem analize brišu se i sa Anthropic servera.
 - PDF Claude čita direktno, uključujući tabele i skenirane stranice (do 600 stranica po analizi). Word i Excel se pretvaraju u tekst na serveru. Stari `.doc`/`.xls` formati nisu podržani; treba ih sačuvati kao `.docx`/`.xlsx` ili PDF.
-- Rezultat je strukturisan JSON (structured outputs), pa je prikaz uvijek u ispravnom obliku. Ako Claude odbije zahtjev, API ga automatski ponavlja na rezervnom modelu.
+- Rezultat je JSON koji aplikacija svodi na svoju šemu. Odgovor koji se ne može pročitati čuva se u `storage/app/ai-neuspjelo`, a trošak se ipak evidentira. Ako Claude odbije zahtjev, API ga automatski ponavlja na rezervnom modelu.
 - Svaka analiza i pitanje se naplaćuju po potrošenim tokenima; potrošnja je vidljiva na tabu **Izvori** svake analize. Analiza se ne ponavlja automatski nakon greške.
 
 **Zakon o javnim nabavkama:** Claude uz svaku analizu i pitanje dobija pregled ZJN BiH ("Sl. glasnik BiH" 39/14, 59/22 i 50/24) iz `resources/ai/zjn-bih.md`, provjeren prema službenom tekstu zakona i izmjena. Na osnovu tog pregleda uslovima i rizicima dodaje pravni osnov (npr. „čl. 45 st. (4) ZJN”) i provjerava da li je tenderska dokumentacija u skladu sa zakonom. Kad se zakon izmijeni, ažurira se samo taj fajl.
@@ -62,17 +64,24 @@ Kod: `app/Services/TenderAi/` (Claude klijent, šema rezultata i upute), `app/Jo
 
 ## Mediasky staging (server)
 
-Projekt je zaključan na PHP 8.1 (`config.platform.php`) i ne traži Node, Redis ni bcmath.
+Adresa i pristup su u internom uputstvu. Server ima PHP 8.1 bez Node-a, Redis-a i bcmath-a, a korisnik nema sudo. Projekt je zato zaključan na PHP 8.1 (`config.platform.php`).
+
+Nadogradnja (prvo backup baze: `mysqldump --no-tablespaces BAZA > ~/backup.sql`):
 
 ```bash
-cd /var/www/html/mediasky_tenderi
 composer install --no-dev --optimize-autoloader
-# u .env: ANTHROPIC_API_KEY=... i QUEUE_CONNECTION=database
+php artisan down
 php artisan migrate --force
-setfacl -R -m u:www-data:rwX -m d:u:www-data:rwX storage bootstrap/cache
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
+php artisan optimize
+php artisan up
+php artisan queue:restart
+```
+
+Na stagingu worker i raspored pokreće cron korisnika aplikacije (bez root-a):
+
+```cron
+* * * * * flock -n /tmp/tenderi-worker.lock php /putanja/do/aplikacije/artisan queue:work --timeout=1800 --tries=1 --sleep=3 >> /putanja/do/aplikacije/storage/logs/worker.log 2>&1
+* * * * * php /putanja/do/aplikacije/artisan schedule:run >> /dev/null 2>&1
 ```
 
 **Obavezno na serveru:**
@@ -94,7 +103,7 @@ php artisan view:cache
 
 2. **`QUEUE_CONNECTION=database`**, ne `sync`. Sa `sync` analiza (nekoliko minuta) bi se izvršavala unutar HTTP zahtjeva i prekinuo bi je PHP/web server timeout.
 
-3. **Limit za upload.** Server trenutno ograničava upload na 2 MB, što je premalo za tendersku dokumentaciju. Aplikacija prima do 50 MB po dokumentu tenderske dokumentacije, a skenirane ponude za provjeru do 100 MB po PDF-u i 200 MB ukupno. U `php.ini` postaviti npr. `upload_max_filesize = 100M` i `post_max_size = 210M`, a u web serveru `client_max_body_size 210m;` (nginx) ili `LimitRequestBody` (Apache).
+3. **Limit za upload.** Aplikacija prima do 50 MB po dokumentu tenderske dokumentacije, a skenirane ponude za provjeru do 100 MB po PDF-u i 200 MB ukupno. U `php.ini` postaviti npr. `upload_max_filesize = 100M` i `post_max_size = 210M`, a u web serveru `client_max_body_size 210m;` (nginx) ili `LimitRequestBody` (Apache).
 
 4. Server mora imati izlazni HTTPS pristup prema `api.anthropic.com`.
 
@@ -110,7 +119,6 @@ php artisan view:cache
 
    - u `.env`: `APP_ENV=production`, `APP_DEBUG=false` (inače greške otkrivaju detalje servera), jak `APP_KEY` (`php artisan key:generate` samo pri prvom postavljanju);
    - aplikaciju posluživati preko HTTPS i postaviti `SESSION_SECURE_COOKIE=true`;
-   - promijeniti zadanu lozinku `admin/admin123` odmah nakon prvog prijavljivanja (nove lozinke moraju imati najmanje 8 znakova);
    - `ANTHROPIC_MONTHLY_BUDGET_USD` (mjesečni AI budžet aplikacije) i limit potrošnje u Claude Console;
    - nakon deploya: `composer install --no-dev --optimize-autoloader`, `php artisan migrate --force`, `php artisan optimize` (keš konfiguracije, ruta i prikaza) i `php artisan queue:restart`;
    - `.env` i `storage/` ne smiju biti dostupni preko weba (document root je `public/`).

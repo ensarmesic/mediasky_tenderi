@@ -2,21 +2,32 @@
 
 namespace Database\Seeders;
 
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
+     * Prvi administrator. Lozinka je CALC_APP_PASS iz .env; ako nije upisana, napravi se slučajna i ispiše jednom,
+     * pa nova instalacija nikad nema poznatu zadanu lozinku. Postojeći korisnik se ne mijenja.
      */
     public function run(): void
     {
-        User::firstOrCreate(['username' => env('CALC_APP_USER', 'admin')], [
+        $username = config('app.initial_admin.username') ?: 'admin';
+        if (User::where('username', $username)->exists()) {
+            return;
+        }
+        $password = (string) config('app.initial_admin.password');
+        if ($password === '') {
+            $password = Str::random(16);
+            $this->command?->warn("Administrator: {$username}, početna lozinka: {$password} (promijenite je nakon prijave)");
+        }
+        User::create([
+            'username' => $username,
             'name' => 'Administrator', 'email' => 'admin@localhost.invalid',
-            'password' => Hash::make(env('CALC_APP_PASS', 'admin123')),
+            'password' => Hash::make($password),
             'is_admin' => true, 'is_active' => true,
         ]);
     }

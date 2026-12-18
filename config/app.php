@@ -124,6 +124,15 @@ return [
 
     'key' => env('APP_KEY'),
 
+    // Prvi administrator (database/seeders). Čita se kroz config da važi i kad su postavke keširane.
+    'initial_admin' => [
+        'username' => env('CALC_APP_USER', 'admin'),
+        'password' => env('CALC_APP_PASS', ''),
+    ],
+
+    // Vremenska zona za raspored poslova; u bazi je sve u UTC-u.
+    'schedule_timezone' => env('APP_SCHEDULE_TIMEZONE', 'Europe/Sarajevo'),
+
     'cipher' => 'AES-256-CBC',
 
     /*

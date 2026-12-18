@@ -19,6 +19,11 @@ class Kernel extends ConsoleKernel
         $schedule->command('backup:run --files')->weeklyOn(0, '03:00')->withoutOverlapping();
     }
 
+    protected function scheduleTimezone(): string
+    {
+        return config('app.schedule_timezone');
+    }
+
     /**
      * Register the commands for the application.
      */
