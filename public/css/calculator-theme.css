@@ -728,7 +728,7 @@
 
 /* Traka s akcijama se pri skrolu lijepi ispod gornje navigacije, ne ispod nje */
 @media screen {
-  html body.tk-calculator .app > .workspace-bar { top: calc(var(--tk-nav-h, 60px) + 8px) !important; }
+  html body.tk-calculator .app > .workspace-bar { top: calc(var(--tk-top, 0px) + var(--tk-nav-h, 60px) + 8px) !important; }
 }
 
 /* Uži ekrani: kartice s iznosima jedna ispod druge */

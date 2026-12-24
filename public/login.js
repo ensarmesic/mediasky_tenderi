@@ -3,6 +3,15 @@ const loginError = document.getElementById("loginError");
 const submitBtn = document.getElementById("loginSubmitBtn");
 const logoImg = document.getElementById("loginLogo");
 
+// Staging traka sa servera: stranica počinje tačno ispod nje (vidi --tk-top u app-shell.css).
+(function fitStagingBanner() {
+  const banner = document.querySelector('body > div[style*="z-index:999999"]');
+  if (!banner) return;
+  const fit = () => document.body.style.setProperty("--tk-top", banner.offsetHeight + "px");
+  fit();
+  window.addEventListener("resize", fit);
+})();
+
 if (logoImg) {
   logoImg.addEventListener("error", () => {
     logoImg.style.display = "none";

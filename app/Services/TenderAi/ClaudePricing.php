@@ -12,8 +12,10 @@ final class ClaudePricing
     /** model => [ulaz, izlaz, keš-čitanje] u USD po milion tokena */
     private const RATES = [
         'claude-haiku-5-5' => [0.10, 0.50, 0.01],
+        'claude-sonnet-5-6' => [2.00, 10.00, 0.10],
         'claude-sonnet-5-5' => [2.00, 10.00, 0.10],
         'claude-sonnet-5' => [2.00, 10.00, 0.20],
+        'claude-opus-5-6' => [4.00, 20.00, 0.20],
         'claude-opus-5-5' => [4.00, 20.00, 0.20],
         'claude-opus-5' => [5.00, 25.00, 0.50],
         'claude-fable-5-2' => [8.00, 40.00, 0.20],

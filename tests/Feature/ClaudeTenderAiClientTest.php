@@ -304,6 +304,9 @@ class ClaudeTenderAiClientTest extends TestCase
         $this->assertEqualsWithDelta(1.5146, ClaudePricing::cost('claude-opus-5-5', 130538, 49622), 0.0001);
         // Sonnet 5.5: keš-čitanje $0,10, upis u keš 1,25 x $2.
         $this->assertEqualsWithDelta(0.2 + 0.01 + 0.25 + 1.0, ClaudePricing::cost('claude-sonnet-5-5', 100000, 100000, 100000, 100000), 0.0001);
+        // Sonnet 5.6 i Opus 5.6 imaju iste cijene kao 5.5 (ne smiju pasti na Sonnet 5 po prefiksu).
+        $this->assertEqualsWithDelta(0.2 + 0.01 + 0.25 + 1.0, ClaudePricing::cost('claude-sonnet-5-6', 100000, 100000, 100000, 100000), 0.0001);
+        $this->assertEqualsWithDelta(1.5146, ClaudePricing::cost('claude-opus-5-6', 130538, 49622), 0.0001);
         // Haiku 5.5: do 100K tokena $0,10/$0,50, iznad $0,50/$2,50.
         $this->assertEqualsWithDelta(0.01 + 0.005, ClaudePricing::cost('claude-haiku-5-5', 100000, 10000), 0.0001);
         $this->assertEqualsWithDelta(0.065 + 0.025, ClaudePricing::cost('claude-haiku-5-5', 130000, 10000), 0.0001);

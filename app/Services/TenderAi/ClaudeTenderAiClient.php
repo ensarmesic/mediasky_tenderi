@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\Storage;
 class ClaudeTenderAiClient implements TenderAiClient
 {
     private const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-    private const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5'];
+    private const FALLBACK_MODELS = ['claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5'];
 
     public function __construct(private readonly array $config, private ?Client $client = null)
     {
