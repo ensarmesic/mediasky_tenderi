@@ -53,9 +53,15 @@ final class OfferValues
             'ponuda.rok_placanja' => !empty($pricing['payment_days']) ? (string) (int) $pricing['payment_days'] : '',
             'ponuda.rok_placanja_slovima' => !empty($pricing['payment_days']) ? AmountInWords::words((int) $pricing['payment_days'], ' ') : '',
             'mjesto' => $c['city'] ?? '',
+            'ponuda.broj' => ($pricing['lot_offer_number'] ?? '') ?: ($tender['offer_number'] ?? ''),
+            'ponuda.datum' => self::date($tender['offer_date'] ?? ''),
         ];
         if ($totals) {
-            [$whole, $cents] = AmountInWords::split($totals['gross']);
+            $words = function (float $amount): string {
+                [$whole, $cents] = AmountInWords::split($amount);
+
+                return AmountInWords::words($whole).' i '.str_pad((string) $cents, 2, '0', STR_PAD_LEFT).'/100 KM';
+            };
             $values += [
                 'ponuda.cijena_bez_pdv' => OfferPricing::money($totals['net']),
                 'ponuda.popust_procenat' => number_format($totals['discount_percent'], 2, ',', '.').' %',
@@ -63,7 +69,8 @@ final class OfferValues
                 'ponuda.cijena_s_popustom' => OfferPricing::money($totals['after_discount']),
                 'ponuda.pdv' => !empty($c['in_vat_system']) ? OfferPricing::money($totals['vat']) : '',
                 'ponuda.ukupno' => OfferPricing::money($totals['gross']),
-                'ponuda.slovima' => AmountInWords::words($whole).' i '.str_pad((string) $cents, 2, '0', STR_PAD_LEFT).'/100 KM',
+                'ponuda.slovima' => $words($totals['gross']),
+                'ponuda.slovima_bez_pdv' => $words($totals['after_discount']),
             ];
         }
 

@@ -915,7 +915,9 @@
     const days = panel?.querySelector("#offerPaymentDays")?.value || "";
     const perLot = [...(panel?.querySelectorAll("[data-lot-discount]") || [])]
       .map((input) => `&lot_discount[${encodeURIComponent(input.dataset.lotDiscount)}]=${encodeURIComponent((input.value || "0").replace(",", "."))}`).join("");
-    return `?discount=${encodeURIComponent(discount.replace(",", "."))}&payment_days=${encodeURIComponent(days)}${perLot}`;
+    const number = panel?.querySelector("#offerNumber")?.value.trim() || "";
+    const date = panel?.querySelector("#offerDate")?.value || "";
+    return `?discount=${encodeURIComponent(discount.replace(",", "."))}&payment_days=${encodeURIComponent(days)}&offer_number=${encodeURIComponent(number)}&offer_date=${encodeURIComponent(date)}${perLot}`;
   }
 
   /* Prilozi iz TD: originalne stranice iz PDF-a ugovornog organa, izdvojene u pregledniku (bez AI-a). */
@@ -1066,10 +1068,45 @@
     window.TkPdfFill.open({
       title,
       fileName: annexFileName(`${one ? `Prilog ${one.number} - ${one.title}` : `Prilozi ${selected.map((a) => a.number).join(", ")}`} - popunjen`),
-      parts: selected.map((a) => ({ doc: a.doc, from: a.from, to: a.to, lot: a.lot || "" })),
+      parts: selected.map((a) => ({ doc: a.doc, from: a.from, to: a.to, lot: a.lot || "", title: `Prilog ${a.number} – ${a.title}` })),
       valuesUrl: `/api/analyses/${ANALYSIS_ID}/fill-values${offerQuery()}`,
+      editsUrl: `/api/analyses/${ANALYSIS_ID}/form-edits`,
     });
   });
+
+  /** Broj i datum ponude, popust i rok plaćanja ostaju upisani za ovaj tender (i kolegama). */
+  async function saveOfferSettings(input) {
+    const panel = document.getElementById("panel-obrasci");
+    const read = (selector) => panel.querySelector(selector)?.value.trim() || "";
+    const percent = (value) => String(value || "0").replace(",", ".");
+    const saved = state.offer.settings || {};
+    try {
+      const data = await api(`/api/analyses/${ANALYSIS_ID}/offer-settings`, {
+        method: "PUT",
+        json: {
+          number: read("#offerNumber"),
+          // Datum koji korisnik nije mijenjao ostaje "današnji", i sutra.
+          date: input.id === "offerDate" || saved.date ? read("#offerDate") : "",
+          payment_days: input.id === "offerPaymentDays" || saved.payment_days ? read("#offerPaymentDays") : "",
+          discount: percent(read("#offerDiscount")),
+          lot_discounts: Object.fromEntries([...panel.querySelectorAll("[data-lot-discount]")].map((el) => [el.dataset.lotDiscount, percent(el.value)])),
+        },
+      });
+      state.offer.settings = data.settings;
+      showToast("Sačuvano.", "success");
+    } catch (error) {
+      showToast(error.message || "Nije sačuvano.", "error");
+    }
+  }
+  els.content.addEventListener("change", (event) => {
+    if (event.target.matches("#offerNumber, #offerDate, #offerPaymentDays, #offerDiscount, [data-lot-discount]")) saveOfferSettings(event.target);
+  });
+
+  /** Današnji datum po lokalnom vremenu, za polje tipa date. */
+  function today() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
 
   /** Broj i datum obavještenja s portala: upisuje se jednom i ide u sve priloge (u TD ga često nema). */
   function noticeCard(n) {
@@ -1085,7 +1122,7 @@
         <div class="tk-field"><label class="tk-label" for="noticeDate">Datum objave</label><input id="noticeDate" type="date" value="${escapeHtml(n.manual_date || n.found_date || "")}" /></div>
       </div>
       <button type="button" class="tk-btn tk-btn-primary tk-btn-sm" data-notice-save>Sačuvaj</button>
-      <p class="tk-small tk-muted">${found ? `Iz tenderske dokumentacije: ${found}. Ono što upišete ovdje ima prednost.` : "Broj dodjeljuje Portal javnih nabavki tek pri objavi, pa ga u tenderskoj dokumentaciji obično nema. Upišite ga jednom i upisuje se u sve priloge kad kliknete \"Popuni\"."}</p>
+      <p class="tk-small tk-muted">${found ? `Iz tenderske dokumentacije: ${found.replace(/\.$/, "")}. Ono što upišete ovdje ima prednost.` : "Broj dodjeljuje Portal javnih nabavki tek pri objavi, pa ga u tenderskoj dokumentaciji obično nema. Upišite ga jednom i upisuje se u sve priloge kad kliknete \"Popuni\"."}</p>
     </section>`;
   }
 
@@ -1100,7 +1137,8 @@
         json: { number: card.querySelector("#noticeNumber").value, date: card.querySelector("#noticeDate").value },
       });
       state.offer.notice = data.notice;
-      renderOffer();
+      // Samo ova kartica: ostala polja (popust, broj ponude) zadržavaju upisano.
+      card.outerHTML = noticeCard(data.notice);
       showToast("Obavještenje je sačuvano. Upisuje se u priloge kad kliknete \"Popuni\".", "success");
     } catch (error) {
       showToast(error.message || "Nije sačuvano.", "error");
@@ -1131,16 +1169,25 @@
       <aside class="tk-stack" style="gap:20px">
         ${noticeCard(o.notice)}
         ${missing.length ? `<div class="tk-alert tk-alert-warning">${ICONS.alert}<div><strong>Podaci firme nisu potpuni</strong>Nedostaje: ${missing.map((k) => escapeHtml(o.profile_labels?.[k] || k)).join(", ")}. Unosi ih administrator na stranici <a href="/firma">Firma</a>.</div></div>` : ""}
+        ${(o.recommended_profile || []).length ? `<div class="tk-alert">${ICONS.alert}<div><strong>Za potpuno popunjene priloge</strong>U podacima firme još nije upisano: ${o.recommended_profile.map(escapeHtml).join(", ")}. Ta polja u prilozima ostaju prazna. Unosi ih administrator na stranici <a href="/firma">Firma</a>.</div></div>` : ""}
+        <section class="tk-card tk-card-body tk-stack" style="gap:12px">
+          <div class="tk-card-title">Broj i datum ponude</div>
+          <div class="tk-form-row">
+            <div class="tk-field"><label class="tk-label" for="offerNumber">Broj ponude</label><input id="offerNumber" type="text" maxlength="60" value="${escapeHtml(o.settings?.number || "")}" placeholder="${escapeHtml(o.offer_number || "")}" /></div>
+            <div class="tk-field"><label class="tk-label" for="offerDate">Datum ponude</label><input id="offerDate" type="date" value="${escapeHtml(o.settings?.date || today())}" /></div>
+          </div>
+          <p class="tk-small tk-muted">Broj dolazi iz kalkulatora (polje "Broj ponude"); lot koji tamo ima svoj broj koristi njega. Datum se upisuje i kod "Mjesto i datum" u izjavama, pa ga za izjave koje se ovjeravaju postavite na dan ovjere.</p>
+        </section>
         <section class="tk-card tk-card-body tk-stack" style="gap:12px">
           <div class="tk-card-title">Cijene iz kalkulatora</div>
           ${calc ? `<div class="tk-small">Povezana kalkulacija: <b>${escapeHtml(calc.tender_name || "tender")}</b></div>
-            <table class="tk-table">${calc.lots.length > 1 ? '<thead><tr><th>Lot</th><th class="tk-num">Cijena bez PDV-a</th><th class="tk-num">Popust (%)</th></tr></thead>' : ""}<tbody>${calc.lots.map((l) => `<tr><td>${l.lot ? `Lot ${escapeHtml(l.lot)}` : "Ukupno"}</td><td class="tk-num tk-strong">${Tk.formatMoney(l.net)}</td>${calc.lots.length > 1 ? `<td class="tk-num"><input data-lot-discount="${escapeHtml(l.lot)}" type="number" min="0" max="100" step="0.01" value="0" style="width:80px" aria-label="Popust za lot ${escapeHtml(l.lot)} (%)" /></td>` : ""}</tr>`).join("")}</tbody></table>
+            <table class="tk-table">${calc.lots.length > 1 ? '<thead><tr><th>Lot</th><th class="tk-num">Cijena bez PDV-a</th><th class="tk-num">Popust (%)</th></tr></thead>' : ""}<tbody>${calc.lots.map((l) => `<tr><td>${l.lot ? `Lot ${escapeHtml(l.lot)}` : "Ukupno"}</td><td class="tk-num tk-strong">${Tk.formatMoney(l.net)}</td>${calc.lots.length > 1 ? `<td class="tk-num"><input data-lot-discount="${escapeHtml(l.lot)}" type="number" min="0" max="100" step="0.01" value="${Number(o.settings?.lot_discounts?.[l.lot] || 0)}" style="width:80px" aria-label="Popust za lot ${escapeHtml(l.lot)} (%)" /></td>` : ""}</tr>`).join("")}</tbody></table>
             ${calc.lots.length > 1 ? '<p class="tk-small tk-muted">Svaki lot je zasebna ponuda: iznosi se ne sabiraju, a u obrazac svakog lota ide samo njegova cijena.</p>' : ""}
             <div class="tk-form-row">
-              ${calc.lots.length > 1 ? "" : `<div class="tk-field"><label class="tk-label" for="offerDiscount">Popust (%)</label><input id="offerDiscount" type="number" min="0" max="100" step="0.01" value="0" /></div>`}
-              <div class="tk-field"><label class="tk-label" for="offerPaymentDays">Rok plaćanja (dana)</label><input id="offerPaymentDays" type="number" min="0" max="365" value="${o.default_payment_days || ""}" /></div>
+              ${calc.lots.length > 1 ? "" : `<div class="tk-field"><label class="tk-label" for="offerDiscount">Popust (%)</label><input id="offerDiscount" type="number" min="0" max="100" step="0.01" value="${Number(o.settings?.discount || 0)}" /></div>`}
+              <div class="tk-field"><label class="tk-label" for="offerPaymentDays">Rok plaćanja (dana)</label><input id="offerPaymentDays" type="number" min="0" max="365" value="${escapeHtml(String(o.settings?.payment_days || o.default_payment_days || ""))}" /></div>
             </div>
-            <p class="tk-small tk-muted">Popust i rok plaćanja se upisuju u priloge kad kliknete "Popuni". Iznosi se računaju kao u kalkulatoru, uključujući popuste po kategorijama.</p>`
+            <p class="tk-small tk-muted">Popust, rok plaćanja i cijene svih stavki se upisuju u priloge kad kliknete "Popuni". Iznosi se računaju kao u kalkulatoru, uključujući popuste po kategorijama.</p>`
             : `<p class="tk-small tk-muted">Kalkulacija za ovaj tender još ne postoji. Prebacite stavke u kalkulator i unesite cijene: kod popunjavanja priloga se tada upisuju iznosi, iznos slovima i rekapitulacija.</p>
             ${(result()?.items || []).length ? `<a class="tk-btn tk-btn-primary" href="${calculatorUrl()}">${ICONS.calculator}<span>Prebaci u kalkulator</span></a>` : ""}`}
         </section>

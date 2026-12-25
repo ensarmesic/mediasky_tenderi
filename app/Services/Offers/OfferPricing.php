@@ -88,6 +88,32 @@ final class OfferPricing
         ];
     }
 
+    /**
+     * Stavke lota za upis u tabelu obrasca za cijenu, redom iz kalkulatora. Stavka bez cijene ide s praznim
+     * iznosima: "0,00" u obrascu bi značilo da se radi besplatno.
+     *
+     * @return list<array{category:string,description:string,unit:string,qty:?float,price:string,amount:string}>
+     */
+    public static function items(array $lot): array
+    {
+        $out = [];
+        foreach ($lot['sections'] as $section) {
+            foreach ($section['rows'] as $row) {
+                $priced = ($row['unit_price'] ?? 0) > 0;
+                $out[] = [
+                    'category' => $section['title'],
+                    'description' => $row['description'],
+                    'unit' => $row['unit'],
+                    'qty' => $row['qty'],
+                    'price' => $priced ? self::money($row['unit_price']) : '',
+                    'amount' => $priced ? self::money($row['amount']) : '',
+                ];
+            }
+        }
+
+        return $out;
+    }
+
     public static function money(?float $value): string
     {
         return $value === null ? '' : number_format($value, 2, ',', '.');

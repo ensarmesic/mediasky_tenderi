@@ -48,6 +48,9 @@ class OfferController extends Controller
             ] : null,
             'default_payment_days' => (int) ($profile->values()['default_payment_days'] ?: 0),
             'notice' => $this->noticeState($analysis),
+            'offer_number' => $pricing['offer_number'] ?? '',
+            'settings' => (object) ($analysis->offer_settings ?? []),
+            'recommended_profile' => $profile->missingRecommended(),
         ]);
     }
 
@@ -142,7 +145,9 @@ class OfferController extends Controller
         [$company, $tender, $pricing] = $this->context($request, $analysis);
         $totals = null;
         $categories = $lots = $lotCategories = [];
-        $sections = fn (array $lot) => array_map(fn ($s) => ['title' => $s['title'], 'net' => OfferPricing::money($s['net'])], $lot['sections']);
+        $sections = fn (array $lot) => array_map(fn ($s) => ['title' => $s['title'], 'net' => $s['net'] > 0 ? OfferPricing::money($s['net']) : ''], $lot['sections']);
+        $items = [];
+        $lotItems = [];
         // Dok cijene nisu unesene iznosi ostaju prazni: "0,00 KM" u obrascu bi bila neprihvatljiva ponuda.
         $priced = array_values(array_filter($pricing['lots'] ?? [], fn ($lot) => $lot['net'] > 0));
         foreach ($priced as $lot) {
@@ -153,22 +158,41 @@ class OfferController extends Controller
                 (bool) ($company['in_vat_system'] ?? true),
             );
             if ($lot['lot'] !== '') {
-                $values = OfferValues::values($company, $tender, $lotTotals, $pricing, $lot['label']);
+                // Lot koji u kalkulatoru ima svoj broj ponude koristi njega.
+                $lotPricing = ($lot['offer_number'] ?? '') !== '' ? ['lot_offer_number' => $lot['offer_number']] + $pricing : $pricing;
+                $values = OfferValues::values($company, $tender, $lotTotals, $lotPricing, $lot['label']);
                 $lots[$lot['lot']] = array_filter($values, fn ($key) => str_starts_with($key, 'ponuda.'), ARRAY_FILTER_USE_KEY);
                 $lotCategories[$lot['lot']] = $sections($lot);
+                $lotItems[$lot['lot']] = OfferPricing::items($lot);
             }
             // Lotovi su zasebne ponude i ne sabiraju se: zajednički iznos postoji samo kad se nudi jedan.
             if (count($priced) === 1) {
                 $totals = $lotTotals;
                 $categories = $sections($lot);
+                $items = OfferPricing::items($lot);
+            }
+        }
+
+        $values = OfferValues::values($company, $tender, $totals, $pricing);
+        // Ugovor se popunjava za lot samo kad se nudi jedan.
+        if (count($priced) === 1 && $priced[0]['lot'] !== '') {
+            $values['tender.lot_broj'] = $priced[0]['lot'];
+            foreach ($tender['lots'] as $lot) {
+                if (trim(preg_replace('/^lot[\s.\-]*/iu', '', (string) $lot['number'])) === $priced[0]['lot']) {
+                    $values['tender.lot_naziv'] = $lot['name'];
+                }
             }
         }
 
         return response()->json([
-            'values' => OfferValues::values($company, $tender, $totals, $pricing),
+            'values' => $values,
             'categories' => $categories,
             'lots' => (object) $lots,
             'lot_categories' => (object) $lotCategories,
+            // Stavke s cijenama, redom iz kalkulatora: preglednik ih povezuje s redovima tabele u PDF-u.
+            'items' => $items,
+            'lot_items' => (object) $lotItems,
+            'documents' => self::offerDocumentNames($tender['documents']),
             'has_pricing' => $priced !== [],
             'vat_rate' => (float) ($pricing['vat_rate'] ?? 17),
         ]);
@@ -195,8 +219,19 @@ class OfferController extends Controller
                 $pricing = null;
             }
         }
+        // Broj i datum ponude s kartice; bez upisa broj dolazi iz kalkulatora.
+        $number = mb_substr(trim((string) $request->query('offer_number', '')), 0, 60);
+        $tender['offer_number'] = $number !== '' ? $number : ($pricing['offer_number'] ?? '');
+        $date = (string) $request->query('offer_date', '');
+        $tender['offer_date'] = TenderAnalysisSchema::isIsoDate($date) ? $date : '';
 
         return [$company, $tender, $pricing];
+    }
+
+    /** Dokumenti za "Sadržaj ponude": bez onih koji važe samo za grupu ponuđača ili podugovarače. */
+    private static function offerDocumentNames(array $names): array
+    {
+        return array_values(array_filter($names, fn ($name) => !preg_match('/zajedni[čc]k|grup[aeiu]\s+ponu[đd]a[čc]|konzorcij|podugovar/iu', $name)));
     }
 
     private function tenderContext(TenderAnalysis $analysis): array
@@ -342,6 +377,7 @@ class OfferController extends Controller
             $byLot[$lot] = [
                 'lot' => $lot,
                 'label' => 'Lot '.$lot,
+                'offer_number' => trim((string) $tender->offer_number),
                 'sections' => array_merge([], ...array_column($pricing['lots'], 'sections')),
                 'net' => $pricing['net'],
                 'vat_rate' => $pricing['vat_rate'],
@@ -349,10 +385,18 @@ class OfferController extends Controller
         }
         // Najnoviji tender bez lota znači da je predmjer prebačen kao cjelina.
         if (!$byLot) {
-            return OfferPricing::fromTenderState($linked[0]->state());
+            return ['offer_number' => trim((string) $linked[0]->offer_number)] + OfferPricing::fromTenderState($linked[0]->state());
         }
         ksort($byLot, SORT_NATURAL);
 
-        return ['name' => $analysis->title, 'vat_rate' => reset($byLot)['vat_rate'], 'lots' => array_values($byLot)];
+        // Zajednički broj ponude samo kad svi lotovi imaju isti (ili se nudi jedan).
+        $numbers = array_values(array_unique(array_filter(array_column($byLot, 'offer_number'))));
+
+        return [
+            'name' => $analysis->title,
+            'vat_rate' => reset($byLot)['vat_rate'],
+            'offer_number' => count($numbers) === 1 ? $numbers[0] : '',
+            'lots' => array_values($byLot),
+        ];
     }
 }

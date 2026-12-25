@@ -6,6 +6,7 @@ use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\OfferCheckController;
 use App\Http\Controllers\OfferController;
+use App\Http\Controllers\OfferEditsController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SpreadsheetController;
 use App\Http\Controllers\TenderAnalysisController;
@@ -106,6 +107,12 @@ Route::prefix('api')->middleware('session.user')->controller(OfferController::cl
     Route::put('/analyses/{id}/portal-notice', 'saveNotice');
     Route::post('/price-form', 'priceForm');
     Route::post('/price-history/suggest', 'suggestPrices');
+});
+// Ručne izmjene u popunjenim prilozima i podaci s kartice Obrasci
+Route::prefix('api/analyses/{id}')->middleware('session.user')->controller(OfferEditsController::class)->group(function () {
+    Route::get('/form-edits', 'index');
+    Route::put('/form-edits/{documentId}/{page}', 'save')->whereNumber(['documentId', 'page']);
+    Route::put('/offer-settings', 'saveSettings');
 });
 Route::post('/api/export-xlsx', [SpreadsheetController::class, 'exportXlsx'])->middleware('session.user');
 

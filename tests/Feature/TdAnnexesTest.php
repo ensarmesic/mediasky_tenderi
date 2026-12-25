@@ -160,6 +160,8 @@ class TdAnnexesTest extends TestCase
         $priced = $fill('100', '');
         $this->assertSame('1.170,00', $priced['lots']['1']['ponuda.ukupno']);
         $this->assertArrayNotHasKey('2', $priced['lots']);
+        $this->assertArrayNotHasKey('2', $priced['lot_items']);
+        $this->assertSame('100,00', $priced['lot_items']['1'][0]['price']);
 
         $empty = $fill('', '');
         $this->assertFalse($empty['has_pricing']);

@@ -8,7 +8,7 @@ import vm from "node:vm";
 const source = readFileSync(new URL("../../public/js/pdf-fill.js", import.meta.url), "utf8");
 const sandbox = { window: {} };
 vm.runInNewContext(source, sandbox);
-const { textLines, blankRuns, detectFields, partValues } = sandbox.window.TkPdfFill._detect;
+const { textLines, blankRuns, detectFields, partValues, priceTable, priceNote, quantities, withKeys, applyEdits, collectEdits } = sandbox.window.TkPdfFill._detect;
 
 /** Dio teksta kakav vraća pdf.js getTextContent(): pozicija (x, y), veličina slova i širina. */
 const item = (str, x, y, { size = 11, w } = {}) => ({ str, transform: [size, 0, 0, size, x, y], width: w ?? str.length * size * 0.5, height: size });
@@ -140,4 +140,135 @@ test("već odštampani dio broja i godina datuma se ne upisuju ponovo", () => {
     item("obavještenja o nabavci ____________/26, od ____.____.2026, dostavljamo", 56, 500, { w: 400 }),
   );
   assert.deepEqual(texts(detectFields(lines, v, [], [])), ["2360", "719-1-3-144", "25", "09"]);
+});
+
+/* ---------- Tabela stavki u obrascu za cijenu ---------- */
+
+/** Tabela: r. br. | opis | JM | količina | jed. cijena | iznos; red = [opis, količina]. */
+function priceForm(rows, { header = true, top = 700 } = {}) {
+  const xs = [50, 80, 280, 330, 390, 460, 540];
+  const verticals = xs.map((x) => ({ x, y1: 100, y2: 720 }));
+  const horizontals = [{ y: 690, x1: 50, x2: 540 }];
+  const items = header ? [item("Opis pozicije", 120, top, { w: 70 }), item("JM", 290, top, { w: 15 }), item("Količina", 335, top, { w: 45 }), item("Jed. cijena", 395, top, { w: 55 }), item("Iznos (KM)", 470, top, { w: 55 })] : [];
+  rows.forEach(([text, qty], i) => {
+    const y = 670 - i * 30;
+    items.push(item(String(i + 1), 60, y, { w: 6 }), item(text, 85, y, { w: 180 }), item("m3", 295, y, { w: 12 }), item(qty, 340, y, { w: 30 }));
+    horizontals.push({ y: y - 8, x1: 50, x2: 540 });
+  });
+  return { lines: page(...items), verticals: Object.assign(verticals, { horizontals }) };
+}
+const calcItem = (description, qty, price, amount) => ({ category: "Radovi", description, unit: "m3", qty, price, amount });
+/** Popunjene cijene po redovima: [jedinična, iznos] za svaki red odozgo. */
+const filledRows = (result, pageIndex = 0) => {
+  const byRow = new Map();
+  Array.from(result.fields[pageIndex]).forEach((f) => byRow.set(f.y, [...(byRow.get(f.y) || []), f.text]));
+  return [...byRow.entries()].sort((a, b) => b[0] - a[0]).map(([, texts]) => texts);
+};
+
+test("količine: tačka i zarez kao hiljade i decimale", () => {
+  assert.deepEqual(Array.from(quantities("8.396.66")), [8396.66]);
+  assert.deepEqual(Array.from(quantities("8.396,66")), [8396.66]);
+  assert.deepEqual(Array.from(quantities("18,00")), [18]);
+  assert.deepEqual(Array.from(quantities("1.500")), [1.5, 1500]);
+  assert.deepEqual(Array.from(quantities("m3")), []);
+});
+
+test("jedinične cijene i iznosi idu u red svoje stavke, i na stranici bez zaglavlja", () => {
+  const first = priceForm([["Iskop rova za kanal", "18,00"], ["Planiranje dna rova", "18,00"]]);
+  const second = priceForm([["Asfaltiranje površine", "125,80"]], { header: false });
+  const result = priceTable([first, second], [
+    calcItem("Iskop rova za kanal", 18, "10,00", "180,00"),
+    calcItem("Planiranje dna rova", 18, "2,00", "36,00"),
+    calcItem("Asfaltiranje površine", 125.8, "30,00", "3.774,00"),
+  ], []);
+  assert.deepEqual(filledRows(result), [["10,00", "180,00"], ["2,00", "36,00"]]);
+  assert.deepEqual(filledRows(result, 1), [["30,00", "3.774,00"]]);
+  assert.equal(priceNote(result, "Prilog 3").warning, false);
+});
+
+test("izostavljena stavka u kalkulatoru ne pomjera cijene ostalih, čak ni uz iste količine", () => {
+  const form = priceForm([["Iskop rova za kanal", "18,00"], ["Planiranje dna rova", "18,00"], ["Ugradnja cijevi korugovanih", "18,00"]]);
+  const result = priceTable([form], [
+    calcItem("Iskop rova za kanal", 18, "10,00", "180,00"),
+    calcItem("Ugradnja cijevi korugovanih", 18, "50,00", "900,00"),
+  ], []);
+  assert.deepEqual(filledRows(result), [["10,00", "180,00"], ["", ""], ["50,00", "900,00"]]);
+  assert.equal(priceNote(result, "Prilog 3").warning, true);
+});
+
+test("izmijenjena količina, zamijenjen redoslijed i stavka bez cijene", () => {
+  const form = priceForm([["Iskop rova za kanal", "18,00"], ["Planiranje dna rova", "20,00"]]);
+  const changed = priceTable([form], [calcItem("Iskop rova za kanal", 25, "10,00", "250,00"), calcItem("Planiranje dna rova", 20, "2,00", "40,00")], []);
+  assert.deepEqual(filledRows(changed), [["", ""], ["2,00", "40,00"]]);
+
+  const same = priceForm([["Iskop rova za kanal", "18,00"], ["Planiranje dna rova", "18,00"]]);
+  const swapped = priceTable([same], [calcItem("Planiranje dna rova", 18, "2,00", "36,00"), calcItem("Iskop rova za kanal", 18, "10,00", "180,00")], []);
+  assert.deepEqual(filledRows(swapped), [["10,00", "180,00"], ["2,00", "36,00"]]);
+
+  const unpriced = priceTable([form], [calcItem("Iskop rova za kanal", 18, "", ""), calcItem("Planiranje dna rova", 20, "2,00", "40,00")], []);
+  assert.deepEqual(filledRows(unpriced), [["", ""], ["2,00", "40,00"]]);
+  assert.match(priceNote(unpriced, "Prilog 3").text, /bez cijene u kalkulatoru: 1/);
+});
+
+test("obrazac za cijenu bez prepoznate tabele daje upozorenje, ostali prilozi ne", () => {
+  const none = priceTable([{ lines: page(item("Tekst", 50, 700)), verticals: [] }], [], []);
+  assert.equal(priceNote(none, "Prilog 3 – Obrazac za cijenu ponude").warning, true);
+  assert.equal(priceNote(none, "Prilog 5 – Izjava"), null);
+});
+
+/* ---------- Crte usred rečenice ---------- */
+
+test("nacrt ugovora: iznos bez PDV-a i s PDV-om slovima, račun na svojoj crti, riječi prelomljene u PDF-u", () => {
+  const v = { ...values, "ponuda.cijena_s_popustom": "1.000,00", "ponuda.slovima": "hiljadustosedamdeset i 00/100 KM", "ponuda.slovima_bez_pdv": "hiljadu i 00/100 KM", "firma.racun": "161000", "ponuda.broj": "P-1/26", "ponuda.datum": "25.12.2026." };
+  const lines = page(
+    item("Obavje", 56, 700, { w: 30 }), item("š", 86, 700, { w: 5 }), item("tenje o nabavci broj", 91, 700, { w: 90 }), item("______________", 185, 700, { w: 80 }),
+    item("suda u ____________ pod brojem: ___________, žiro račun broj: ______________", 56, 680, { w: 450 }),
+    item("što ukupno iznosi ______________KM bez uračunatog PDV-a", 56, 660, { w: 400 }),
+    item("(slovima: ______________ KM ), odnosno ______________KM sa", 56, 640, { w: 400 }),
+    item("uračunatim PDV-om (slovima: ______________ KM ).", 56, 620, { w: 400 }),
+  );
+  assert.deepEqual(texts(detectFields(lines, v, [], [])).sort(), ["1.000,00", "1.170,00", "161000", "719-1-3-144/26", "<broj upisa u registar>", "<sjedište suda>", "hiljadu i 00/100", "hiljadustosedamdeset i 00/100"].sort());
+});
+
+test("datum ispred već odštampane godine s razmakom", () => {
+  const lines = page(item("prema ponudi Izvođača broj ______________ od __. __. 2026. godine", 56, 700, { w: 400 }));
+  assert.deepEqual(texts(detectFields(lines, { ...values, "ponuda.broj": "P-1/26", "ponuda.datum": "25.12.2026." }, [], [])), ["P-1/26", "25", "12"]);
+});
+
+test("broj i datum ponude, izjavu dao, i spisak dokumenata", () => {
+  const v = { ...values, "ponuda.broj": "P-1/26", "ponuda.datum": "25.12.2026.", "firma.ovlasteno_lice": "Ime Prezime", mjesto: "Živinice" };
+  const form = page(item("Ponuda broj:______________", 56, 700, { w: 150 }), item("Datum:______________", 56, 680, { w: 150 }), item("Izjavu dao:", 56, 600), item("______________", 56, 585, { w: 90 }),
+    item("Mjesto i datum davanja izjave:", 56, 560), item("______________________________", 56, 545, { w: 200 }));
+  assert.deepEqual(texts(detectFields(form, v, [], [])), ["P-1/26", "25.12.2026.", "Ime Prezime", "Živinice, 25.12.2026."]);
+  const list = page(item("SADRŽAJ PONUDE", 200, 700), item("1.________________", 56, 650, { w: 200 }), item("2.________________", 56, 630, { w: 200 }), item("3.________________", 56, 610, { w: 200 }));
+  assert.deepEqual(texts(detectFields(list, v, [], [], null, ["Obrazac za ponudu", "Izjava"])), ["Obrazac za ponudu", "Izjava"]);
+});
+
+/* ---------- Ručne izmjene koje ostaju sačuvane ---------- */
+
+test("dopisano, ispravljeno, pomjereno i obrisano vraća se pri ponovnom otvaranju", () => {
+  const auto = (price) => withKeys([{ x: 10, y: 20, size: 10, text: "Firma" }, { x: 30, y: 40, size: 10, text: price }, { x: 50, y: 60, size: 10, text: "DA" }, { x: 70, y: 80, size: 10, text: "Mjesto" }]);
+  // Kao editor: polja s osnovnom pozicijom, pa korisnikove izmjene.
+  const opened = (fields) => Array.from(fields, (f) => ({ ...f, baseX: f.x, baseY: f.y, x: f.x + (f.dx || 0), y: f.y + (f.dy || 0) }));
+  const fields = opened(applyEdits(auto("1,25"), null));
+  assert.deepEqual(JSON.parse(JSON.stringify(collectEdits(fields, []))), { changed: {}, deleted: [], added: [] });
+  fields[0].text = "Firma ispravljena";
+  fields[1].x += 5;
+  const kept = [...fields.filter((f) => f.key !== "50:60"), { x: 200, y: 300, size: 11, text: "Dodano", added: true }, { x: 1, y: 1, size: 11, text: " ", added: true }];
+  const edits = JSON.parse(JSON.stringify(collectEdits(kept, ["50:60"])));
+
+  // Cijena se u kalkulatoru promijenila: samo pomjereno polje prati novu, ručni tekst ostaje.
+  const again = opened(applyEdits(auto("9,99"), edits));
+  assert.deepEqual(again.map((f) => [f.text, f.x, !!f.stale]), [["Firma ispravljena", 10, false], ["9,99", 35, false], ["Mjesto", 70, false], ["Dodano", 200, false]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(collectEdits(again, ["50:60"]))), edits);
+});
+
+test("ručna cijena se označava kad se u kalkulatoru promijeni, i ostaje označena dok se ne riješi", () => {
+  const edits = { changed: { "30:40": { x: 30, y: 40, size: 10, text: "2,00", auto: "1,25" } }, deleted: [], added: [] };
+  const [field] = applyEdits(withKeys([{ x: 30, y: 40, size: 10, text: "9,99" }]), edits);
+  assert.deepEqual([field.text, field.auto, field.stale], ["2,00", "9,99", true]);
+  const saved = collectEdits([{ ...field, baseX: field.x, baseY: field.y }], []);
+  assert.equal(saved.changed["30:40"].auto, "1,25");
+  // Polje koje više nije prepoznato ne nestaje.
+  assert.deepEqual(Array.from(applyEdits([], edits), (f) => [f.text, f.x, f.added]), [["2,00", 30, true]]);
 });

@@ -132,6 +132,13 @@ class OfferFormsTest extends TestCase
         $this->assertSame('90', $values['values']['ponuda.rok_vazenja']);
         $this->assertSame('devedeset', $values['values']['ponuda.rok_vazenja_slovima']);
         $this->assertTrue($values['has_pricing']);
+        // Cijene po stavkama za tabelu u Prilogu 3: zbir iznosa je cijena ponude bez PDV-a.
+        $sum = array_sum(array_map(fn ($i) => (float) str_replace(['.', ','], ['', '.'], $i['amount']), $values['lot_items']['1'] ?? $values['items']));
+        $this->assertEqualsWithDelta(21491.65, $sum, 0.001);
+        // Broj i datum ponude s kartice; datum koji nije ispravan se ne upisuje.
+        $typed = $session->getJson("/api/analyses/{$analysis->id}/fill-values?offer_number=P-7/26&offer_date=2026-12-25")->json('values');
+        $this->assertSame(['P-7/26', '25.12.2026.'], [$typed['ponuda.broj'], $typed['ponuda.datum']]);
+        $this->assertSame('', $session->getJson("/api/analyses/{$analysis->id}/fill-values?offer_date=danas")->json('values')['ponuda.datum']);
         // Word obrasci za ponudu više ne postoje.
         $session->get("/api/analyses/{$analysis->id}/forms/ponuda")->assertNotFound();
     }

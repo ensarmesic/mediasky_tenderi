@@ -59,6 +59,15 @@ class CompanyProfile extends Model
         return $out;
     }
 
+    /** Podaci bez kojih obrazac nije neispravan, ali polja u prilozima ostaju prazna (nazivi za prikaz). */
+    public function missingRecommended(): array
+    {
+        $values = $this->values();
+        $used = ['postal_code', 'vat_number', 'phone', 'email', 'bank_name', 'bank_account', 'director_id_card', 'director_id_issued_by', 'contact_name', 'employees_count', 'default_payment_days'];
+
+        return array_values(array_map(fn ($key) => self::FIELDS[$key], array_filter($used, fn ($key) => $values[$key] === '')));
+    }
+
     public function missingForForms(): array
     {
         $values = $this->values();

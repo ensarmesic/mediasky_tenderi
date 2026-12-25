@@ -45,6 +45,7 @@ class TenderAnalysis extends Model
         'assessment' => 'array',
         'assessed_at' => 'datetime',
         'portal_notice_date' => 'date:Y-m-d',
+        'offer_settings' => 'array',
     ];
 
     public function user(): BelongsTo
