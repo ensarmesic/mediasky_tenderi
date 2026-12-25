@@ -13,6 +13,9 @@ function renderGrandTotals(vatRate) {
   const sumGross = round2(sumNet + sumVat);
 
   sumNetEl.textContent = formatBam(sumNet);
+  // Isti iznos stalno vidljiv u zalijepljenoj traci na vrhu, bez skrolanja do pregleda.
+  const liveNetEl = document.getElementById("liveNetTotalValue");
+  if (liveNetEl) liveNetEl.textContent = formatBam(sumNet);
   sumVatEl.textContent = formatBam(sumVat);
   sumGrossEl.textContent = formatBam(sumGross);
   ALT_SUMMARY_FIELDS.forEach(({ field, netEl, vatEl, grossEl }) => {

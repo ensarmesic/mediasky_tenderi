@@ -13,7 +13,7 @@
   <link rel="icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/styles.css?v=20261127-03" />
   <link rel="stylesheet" href="/css/app-shell.css?v=20261224-1" />
-  <link rel="stylesheet" href="/css/calculator-theme.css?v=20261224-1" />
+  <link rel="stylesheet" href="/css/calculator-theme.css?v=20261225-2" />
 </head>
 <body class="calc-alt-hidden app-loading tk-calculator" data-page="calculator">
   <script>try{if(localStorage.getItem("tender_dark_theme")==="1")document.body.classList.add("theme-dark")}catch(e){}</script>
@@ -49,6 +49,7 @@
         <a class="workspace-tab" href="#scenariosSection" data-section-link="scenariosSection">Scenariji</a>
       </div>
       <div class="workspace-actions">
+        <a id="liveNetTotal" class="workspace-live-total" href="#totalsSection" title="Ukupno bez PDV-a (klik vodi na ukupne iznose)"><span>Bez PDV-a</span><strong id="liveNetTotalValue">0,00 KM</strong></a>
         <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmjene su sačuvane</span><span id="tenderPresence" class="tender-presence" aria-live="polite" hidden></span>
         <button id="saveTenderBtn" class="workspace-save-btn" type="button">Sačuvaj</button>
         <button id="importExcelBtn" class="import-btn" type="button">Uvoz PDF / Excel</button>
@@ -332,7 +333,7 @@
   <script src="/js/calculator/rows.js?v=20261218-2"></script>
   <script src="/js/calculator/categories.js?v=20261218-1"></script>
   <script src="/js/calculator/table.js?v=20261218-1"></script>
-  <script src="/js/calculator/totals.js?v=20261218-1"></script>
+  <script src="/js/calculator/totals.js?v=20261225-1"></script>
   <script src="/js/calculator/print.js?v=20261218-1"></script>
   <script src="/js/calculator/export.js?v=20261218-1"></script>
   <script src="/app.js?v=20261218-3"></script>

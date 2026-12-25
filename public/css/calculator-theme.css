@@ -152,6 +152,26 @@
 
   html body.tk-calculator .workspace-actions { gap: 8px !important; border-top-color: var(--tk-border) !important; }
 
+  /* Ukupno bez PDV-a, stalno vidljivo u zalijepljenoj traci */
+  html body.tk-calculator .workspace-live-total {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: var(--tk-brand-soft);
+    color: var(--tk-text) !important;
+    text-decoration: none !important;
+    white-space: nowrap;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  html body.tk-calculator .workspace-live-total span { color: var(--tk-muted); font-weight: 600; }
+  html body.tk-calculator .workspace-live-total strong { color: var(--tk-brand); font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  html body.tk-calculator .workspace-live-total:hover { box-shadow: inset 0 0 0 1px var(--tk-brand-ring); }
+
   html body.tk-calculator .save-status {
     background: transparent !important;
     border: 0 !important;
