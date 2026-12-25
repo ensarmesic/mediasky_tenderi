@@ -182,6 +182,12 @@
     padding: 0 4px !important;
   }
 
+  /* Dugmad u traci s akcijama: manji tekst, da sve stane u jedan red */
+  html body.tk-calculator .workspace-bar .workspace-actions button {
+    font-size: 12px !important;
+    padding: 0 11px !important;
+  }
+
   /* ---------- Dugmad ---------- */
 
   html body.tk-calculator .app button,
