@@ -1062,3 +1062,18 @@ body.tk-calculator .tender-actions button { white-space: nowrap; }
   body.tk-calculator .tender-row { flex-direction: column; align-items: stretch; display: flex; }
   body.tk-calculator .tender-actions { flex-wrap: wrap; }
 }
+
+/* Traka u jednom redu (kartice lijevo, akcije desno): dugmad ostaju u jednom redu i kad je iznos duži,
+   a natpis o čuvanju se skrati ako zatreba (puni tekst je u title). */
+@media screen and (min-width: 1481px) and (max-width: 1600px) {
+  html body.tk-calculator .app > .workspace-bar { grid-template-columns: auto minmax(0, 1fr) !important; }
+  html body.tk-calculator .workspace-bar .workspace-actions { flex-wrap: nowrap !important; overflow: visible !important; }
+  html body.tk-calculator .workspace-bar .workspace-actions > button { flex: 0 0 auto; }
+  html body.tk-calculator .workspace-bar .save-status {
+    flex: 0 1 auto;
+    min-width: 20px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}

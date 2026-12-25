@@ -38,7 +38,8 @@ function setSaveStatus(status, message = "") {
     ? "Čuvanje izmjena…"
     : status === "error"
       ? message || "Nije sačuvano: server nije dostupan, pokušavam ponovo"
-      : "Sve izmjene su sačuvane";
+      : "Sačuvano";
+  saveStatusEl.title = status === "saved" ? "Sve izmjene su sačuvane" : saveStatusEl.textContent;
 }
 function syncInfo(id) {
   if (!tenderSync.has(id)) tenderSync.set(id, { version: 0, base: null, dirty: false });
