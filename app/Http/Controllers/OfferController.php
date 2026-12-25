@@ -47,6 +47,7 @@ class OfferController extends Controller
                 'vat_rate' => $pricing['vat_rate'],
             ] : null,
             'default_payment_days' => (int) ($profile->values()['default_payment_days'] ?: 0),
+            'notice' => $this->noticeState($analysis),
         ]);
     }
 
@@ -215,7 +216,7 @@ class OfferController extends Controller
             }
         }
 
-        [$noticeNumber, $noticeDate] = self::portalNotice($result);
+        [$noticeNumber, $noticeDate] = self::noticeFor($analysis, $result);
 
         // Broj postupka bez dodatka "(broj obavještenja na portalu: ...)": broj obavještenja ima svoje polje.
         $number = trim(preg_replace('/\s*[(,;]?\s*broj obavje[sš]tenja[^)]*\)?\s*$/iu', '', $result['overview']['procurement_number']) ?? '');
@@ -230,6 +231,58 @@ class OfferController extends Controller
             'validity_days' => $validity,
             'submission_date' => TenderAnalysisSchema::submissionDeadline($result) ?? '',
             'documents' => $documents,
+        ];
+    }
+
+    /**
+     * Broj i datum obavještenja za obrasce: ono što je korisnik upisao ima prednost, a prazno polje
+     * popunjava se iz analize.
+     *
+     * @return array{0: string, 1: string} broj i datum (YYYY-MM-DD)
+     */
+    public static function noticeFor(TenderAnalysis $analysis, array $result): array
+    {
+        [$number, $date] = self::portalNotice($result);
+        $manualNumber = trim((string) $analysis->portal_notice_number);
+        $manualDate = $analysis->portal_notice_date?->format('Y-m-d') ?? '';
+
+        return [$manualNumber !== '' ? $manualNumber : $number, $manualDate !== '' ? $manualDate : $date];
+    }
+
+    /** Korisnik upisuje broj i datum obavještenja s portala (prazno polje vraća vrijednost iz analize). */
+    public function saveNotice(Request $request, int $id)
+    {
+        $analysis = $this->findAnalysis($id);
+        $number = trim((string) $request->input('number', ''));
+        $date = trim((string) $request->input('date', ''));
+        if (mb_strlen($number) > 100) {
+            return response()->json(['error' => 'invalid_number', 'message' => 'Broj obavještenja je predug.'], 422);
+        }
+        if ($date !== '' && !TenderAnalysisSchema::isIsoDate($date)) {
+            return response()->json(['error' => 'invalid_date', 'message' => 'Datum objave nije ispravan.'], 422);
+        }
+        $analysis->forceFill([
+            'portal_notice_number' => $number !== '' ? $number : null,
+            'portal_notice_date' => $date !== '' ? $date : null,
+        ])->save();
+
+        return response()->json(['notice' => $this->noticeState($analysis->fresh())]);
+    }
+
+    /** Stanje za karticu: važeći broj i datum, šta je našla analiza i šta je upisano ručno. */
+    private function noticeState(TenderAnalysis $analysis): array
+    {
+        $result = TenderAnalysisSchema::normalize($analysis->result ?? []);
+        [$foundNumber, $foundDate] = self::portalNotice($result);
+        [$number, $date] = self::noticeFor($analysis, $result);
+
+        return [
+            'number' => $number,
+            'date' => $date,
+            'found_number' => $foundNumber,
+            'found_date' => $foundDate,
+            'manual_number' => (string) ($analysis->portal_notice_number ?? ''),
+            'manual_date' => $analysis->portal_notice_date?->format('Y-m-d') ?? '',
         ];
     }
 

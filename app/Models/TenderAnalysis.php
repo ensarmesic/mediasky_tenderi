@@ -18,6 +18,7 @@ class TenderAnalysis extends Model
         'user_id', 'title', 'status', 'error_code', 'error_message', 'result', 'progress',
         'submission_deadline', 'model', 'input_tokens', 'output_tokens', 'started_at', 'completed_at',
         'pipeline_status', 'offer_value', 'pipeline_note', 'assessment', 'assessment_status', 'assessment_error', 'assessed_at',
+        'portal_notice_number', 'portal_notice_date',
     ];
 
     public const PIPELINE = [
@@ -43,6 +44,7 @@ class TenderAnalysis extends Model
         'offer_value' => 'float',
         'assessment' => 'array',
         'assessed_at' => 'datetime',
+        'portal_notice_date' => 'date:Y-m-d',
     ];
 
     public function user(): BelongsTo

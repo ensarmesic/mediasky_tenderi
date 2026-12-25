@@ -1071,6 +1071,43 @@
     });
   });
 
+  /** Broj i datum obavještenja s portala: upisuje se jednom i ide u sve priloge (u TD ga često nema). */
+  function noticeCard(n) {
+    if (!n) return "";
+    const found = [n.found_number && `broj ${escapeHtml(n.found_number)}`, n.found_date && `datum objave ${escapeHtml(formatDate(n.found_date))}`].filter(Boolean).join(", ");
+    const status = n.number
+      ? `<span class="tk-badge tk-badge-success no-dot">Upisuje se u priloge</span>`
+      : `<span class="tk-badge tk-badge-warning no-dot">Nije upisan</span>`;
+    return `<section class="tk-card tk-card-body tk-stack" style="gap:12px" id="noticeCard">
+      <div class="tk-row" style="justify-content:space-between;gap:8px"><div class="tk-card-title">Obavještenje o nabavci</div>${status}</div>
+      <div class="tk-form-row">
+        <div class="tk-field"><label class="tk-label" for="noticeNumber">Broj s Portala JN</label><input id="noticeNumber" type="text" maxlength="100" placeholder="${escapeHtml(n.found_number || "npr. 719-1-3-144/26")}" value="${escapeHtml(n.manual_number)}" /></div>
+        <div class="tk-field"><label class="tk-label" for="noticeDate">Datum objave</label><input id="noticeDate" type="date" value="${escapeHtml(n.manual_date || n.found_date || "")}" /></div>
+      </div>
+      <button type="button" class="tk-btn tk-btn-primary tk-btn-sm" data-notice-save>Sačuvaj</button>
+      <p class="tk-small tk-muted">${found ? `Iz tenderske dokumentacije: ${found}. Ono što upišete ovdje ima prednost.` : "Broj dodjeljuje Portal javnih nabavki tek pri objavi, pa ga u tenderskoj dokumentaciji obično nema. Upišite ga jednom i upisuje se u sve priloge kad kliknete \"Popuni\"."}</p>
+    </section>`;
+  }
+
+  els.content.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-notice-save]");
+    if (!button || button.disabled) return;
+    const card = document.getElementById("noticeCard");
+    button.disabled = true;
+    try {
+      const data = await api(`/api/analyses/${ANALYSIS_ID}/portal-notice`, {
+        method: "PUT",
+        json: { number: card.querySelector("#noticeNumber").value, date: card.querySelector("#noticeDate").value },
+      });
+      state.offer.notice = data.notice;
+      renderOffer();
+      showToast("Obavještenje je sačuvano. Upisuje se u priloge kad kliknete \"Popuni\".", "success");
+    } catch (error) {
+      showToast(error.message || "Nije sačuvano.", "error");
+      button.disabled = false;
+    }
+  });
+
   function renderOffer() {
     const panel = document.getElementById("panel-obrasci");
     if (!panel) return;
@@ -1092,6 +1129,7 @@
       ${annexesCard() || '<section class="tk-card tk-card-body tk-small tk-muted">Tenderska dokumentacija nema dokumenata iz kojih se mogu izdvojiti prilozi.</section>'}
       </div>
       <aside class="tk-stack" style="gap:20px">
+        ${noticeCard(o.notice)}
         ${missing.length ? `<div class="tk-alert tk-alert-warning">${ICONS.alert}<div><strong>Podaci firme nisu potpuni</strong>Nedostaje: ${missing.map((k) => escapeHtml(o.profile_labels?.[k] || k)).join(", ")}. Unosi ih administrator na stranici <a href="/firma">Firma</a>.</div></div>` : ""}
         <section class="tk-card tk-card-body tk-stack" style="gap:12px">
           <div class="tk-card-title">Cijene iz kalkulatora</div>

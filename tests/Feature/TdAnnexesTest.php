@@ -46,6 +46,36 @@ class TdAnnexesTest extends TestCase
         $this->withSession(['user_id' => $other->id])->getJson("/api/analyses/{$analysis->id}/fill-values")->assertOk();
     }
 
+    public function test_manually_entered_portal_notice_goes_into_annexes(): void
+    {
+        $user = User::create(['name' => 'T', 'username' => 'tester', 'email' => 't@test.local', 'password' => 'secret12', 'is_admin' => false, 'is_active' => true]);
+        // U TD je broj ostavljen prazan ("______/26 od 11.12.2026."), pa ga analiza nije našla.
+        $analysis = TenderAnalysis::create(['user_id' => $user->id, 'title' => 'Kanali', 'status' => 'completed', 'result' => [
+            'overview' => ['title' => 'Kanali', 'procurement_number' => '01/2-04-89-3001/26', 'portal_notice_number' => ''],
+        ]]);
+        $session = $this->withSession(['user_id' => $user->id]);
+
+        $session->getJson("/api/analyses/{$analysis->id}/forms")->assertOk()
+            ->assertJsonPath('notice.number', '')
+            ->assertJsonPath('notice.found_number', '');
+
+        $session->putJson("/api/analyses/{$analysis->id}/portal-notice", ['number' => ' 1170-1-3-77-3-12/26 ', 'date' => '2026-12-11'])->assertOk()
+            ->assertJsonPath('notice.number', '1170-1-3-77-3-12/26')
+            ->assertJsonPath('notice.date', '2026-12-11');
+        $values = $session->getJson("/api/analyses/{$analysis->id}/fill-values")->assertOk()->json('values');
+        $this->assertSame('1170-1-3-77-3-12/26', $values['tender.broj_obavjestenja']);
+        $this->assertSame('11.12.2026.', $values['tender.datum_obavjestenja']);
+
+        $session->putJson("/api/analyses/{$analysis->id}/portal-notice", ['number' => '', 'date' => '11.12.2026'])->assertStatus(422);
+
+        // Prazno polje vraća ono što je našla analiza.
+        $analysis->update(['result' => ['overview' => ['portal_notice_number' => '719-1-3-144/26', 'notice_date_iso' => '2026-12-10']]]);
+        $session->putJson("/api/analyses/{$analysis->id}/portal-notice", ['number' => '', 'date' => ''])->assertOk()
+            ->assertJsonPath('notice.number', '719-1-3-144/26')
+            ->assertJsonPath('notice.date', '2026-12-10')
+            ->assertJsonPath('notice.manual_number', '');
+    }
+
     public function test_import_marks_each_row_with_its_lot_and_lists_lots(): void
     {
         $user = User::create(['name' => 'U', 'username' => 'uvoz', 'email' => 'u@test.local', 'password' => 'secret12', 'is_admin' => false, 'is_active' => true]);

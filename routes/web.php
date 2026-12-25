@@ -103,6 +103,7 @@ Route::prefix('api')->middleware('session.user')->controller(OfferController::cl
     Route::get('/analyses/{id}/annexes', 'annexes');
     Route::get('/analyses/{id}/fill-values', 'fillValues');
     Route::get('/analyses/{id}/forms', 'index');
+    Route::put('/analyses/{id}/portal-notice', 'saveNotice');
     Route::post('/price-form', 'priceForm');
     Route::post('/price-history/suggest', 'suggestPrices');
 });
