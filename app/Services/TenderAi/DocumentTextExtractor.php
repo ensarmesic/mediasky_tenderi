@@ -120,7 +120,9 @@ class DocumentTextExtractor
     private function paragraphText(\DOMNode $p, DOMXPath $xpath): string
     {
         $text = '';
-        foreach ($xpath->query('.//w:t | .//w:tab | .//w:br', $p) as $node) {
+        // Okvir s tekstom je u Wordu zapisan dvaput (novi i stari oblik, mc:Fallback): čita se jednom.
+        $once = "[not(ancestor::*[local-name()='Fallback'])]";
+        foreach ($xpath->query(".//w:t{$once} | .//w:tab{$once} | .//w:br{$once}", $p) as $node) {
             $text .= match ($node->localName) {
                 't' => $node->textContent,
                 'tab' => "\t",

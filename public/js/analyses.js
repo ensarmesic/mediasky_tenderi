@@ -84,6 +84,8 @@
         <button type="button" class="tk-icon-btn" data-remove="${index}" aria-label="Ukloni ${escapeHtml(file.name)}">${ICONS.trash}</button>
       </div>`;
     }).join("") + (files.length ? `<div class="tk-small tk-muted">${files.length} ${window.Tk.plural(files.length, "dokument", "dokumenta", "dokumenata")} · ${formatBytes(total)}</div>` : "");
+    const word = files.some((f) => extension(f.name) === "docx") && !files.some((f) => extension(f.name) === "pdf");
+    if (word) fileList.insertAdjacentHTML("beforeend", `<div class="tk-alert" data-word-hint>${ICONS.info || ICONS.alert}<div class="tk-small">Word dokument se normalno analizira, ali se prilozi popunjavaju samo na PDF-u. Zato dodajte i PDF istog dokumenta (u Wordu: <b>Datoteka → Sačuvaj kao → PDF</b>). Aplikacija ih prepozna kao jedan dokument i analizira ga samo jednom. PDF možete dodati i kasnije, na kartici Obrasci za ponudu.</div></div>`);
     submitBtn.disabled = uploading || files.length === 0 || total > MAX_TOTAL_BYTES;
     if (total > MAX_TOTAL_BYTES) showError("Ukupna veličina dokumenata je veća od 150 MB.");
   }

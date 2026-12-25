@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 class TenderDocument extends Model
 {
@@ -25,6 +26,30 @@ class TenderDocument extends Model
     ];
 
     protected $hidden = ['path', 'anthropic_file_id', 'anthropic_expires_at'];
+
+    public function isPdf(): bool
+    {
+        return $this->mime_type === 'application/pdf' || strtolower(pathinfo($this->original_name, PATHINFO_EXTENSION)) === 'pdf';
+    }
+
+    public function isWord(): bool
+    {
+        return strtolower(pathinfo($this->path, PATHINFO_EXTENSION)) === 'docx';
+    }
+
+    /** PDF verzija Word dokumenta, koju je korisnik dodao da se iz nje izdvajaju i popunjavaju prilozi. */
+    public function pdfVersionPath(): string
+    {
+        return $this->path.'.pdf';
+    }
+
+    /** Datoteka iz koje se čitaju prilozi: sam PDF, ili dodana PDF verzija Word dokumenta; null ako je nema. */
+    public function annexPath(): ?string
+    {
+        $path = $this->isPdf() ? $this->path : ($this->isWord() ? $this->pdfVersionPath() : null);
+
+        return $path !== null && Storage::disk('local')->exists($path) ? $path : null;
+    }
 
     public function analysis(): BelongsTo
     {

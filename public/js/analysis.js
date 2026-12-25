@@ -190,7 +190,7 @@
       <div class="tk-card-head"><div class="tk-card-title">Izmjena tenderske dokumentacije</div></div>
       <div class="tk-dialog-body tk-form">
         <p class="tk-small" style="margin:0">Ubacite izmjenu, ispravku ili pojašnjenje TD koje je objavio ugovorni organ. Claude ponovo analizira dokumentaciju zajedno s izmjenom (izmjene imaju prednost), a vi dobijate spisak promjena: rokovi, uslovi, dokumenti, garancije i predmjer. Označene stavke checkliste ostaju označene, a prilozi se uzimaju iz nove dokumentacije.</p>
-        <label class="tk-dropzone" style="padding:22px"><input type="file" name="files" multiple accept=".pdf,.docx,.xlsx,.txt,.csv,application/pdf" required /><strong>Odaberite dokument(e) izmjene</strong><span class="tk-muted tk-small">PDF, Word, Excel · do 50 MB po dokumentu</span></label>
+        <label class="tk-dropzone" style="padding:22px"><input type="file" name="files" multiple accept=".pdf,.docx,.xlsx,.txt,.csv,application/pdf" required /><strong>Odaberite dokument(e) izmjene</strong><span class="tk-muted tk-small">PDF, Word, Excel · do 50 MB po dokumentu. Uz Word dodajte i njegov PDF, jer se prilozi popunjavaju na PDF-u</span></label>
         <div class="tk-file-list" data-files></div>
         <p class="tk-small tk-muted" style="margin:0">Traje kao nova analiza (2 do 8 minuta) i košta otprilike isto. Ako obrada ne uspije, dosadašnja analiza ostaje važeća.</p>
         <div class="tk-alert tk-alert-danger" data-error hidden></div>
@@ -941,8 +941,44 @@
     return !annex.lot || !lots.length || lots.includes(annex.lot);
   }
 
+  /** Dokumentacija u Wordu: prilozi se popunjavaju tek na njenoj PDF verziji, koju aplikacija uporedi s Wordom. */
+  function pdfVersionCard() {
+    const docs = (state.annexes || []).filter((d) => d.word);
+    if (!docs.length) return "";
+    return `<section class="tk-card tk-card-body tk-stack" style="gap:12px">${docs.map((d) => `
+      <div class="tk-row" style="gap:12px;justify-content:space-between;flex-wrap:wrap"><div style="min-width:0;flex:1 1 320px">
+        <div class="tk-card-title">${d.pdf ? "Prilozi su iz PDF verzije" : "Dodajte PDF ovog dokumenta"}</div>
+        <p class="tk-small tk-muted">${escapeHtml(d.name)} ${d.pdf ? "je Word dokument, a prilozi se popunjavaju na dodanom PDF-u." : "je Word dokument, a prilozi se popunjavaju samo na PDF-u. Otvorite ga u Wordu, izaberite <b>Datoteka → Sačuvaj kao → PDF</b> i dodajte ga ovdje. Aplikacija provjeri da je tekst isti; analiza se ne ponavlja i ništa se ne plaća."}</p></div>
+        <label class="tk-btn tk-btn-sm ${d.pdf ? "" : "tk-btn-primary"}">${ICONS.upload || ""}<span>${d.pdf ? "Zamijeni PDF" : "Dodaj PDF"}</span><input type="file" accept=".pdf,application/pdf" data-pdf-version="${d.id}" class="tk-visually-hidden" /></label></div>`).join("")}</section>`;
+  }
+
+  els.content.addEventListener("change", async (event) => {
+    const input = event.target.closest("[data-pdf-version]");
+    const file = input?.files?.[0];
+    if (!file) return;
+    const label = input.closest("label").querySelector("span");
+    const original = label.textContent;
+    label.textContent = "Provjeravam…";
+    input.disabled = true;
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const data = await api(`/api/analyses/${ANALYSIS_ID}/documents/${input.dataset.pdfVersion}/pdf`, { method: "POST", body });
+      sourcePdfs.clear();
+      window.TkPdfFill?.forget?.();
+      if (data.missing.length) showToast(`PDF je dodan, ali se ${data.missing.length} od ${data.checked} dijelova teksta ne nalazi u njemu (npr. "${data.missing[0]}"). Provjerite da je iz iste verzije Word dokumenta.`, "info", 12000);
+      else showToast(`PDF je dodan: ${data.pages} str. Sav tekst je isti kao u Wordu.`, "success", 6000);
+      await loadOffer();
+    } catch (error) {
+      showToast(error.message || "PDF nije dodan.", "error", 9000);
+      label.textContent = original;
+      input.disabled = false;
+      input.value = "";
+    }
+  });
+
   function annexesCard() {
-    const docs = state.annexes || [];
+    const docs = (state.annexes || []).filter((d) => !d.word || d.pdf);
     if (!docs.length) return "";
     const parts = annexParts();
     const many = docs.filter((d) => (d.annexes || []).length).length > 1;
@@ -1164,7 +1200,8 @@
     /* Word obrasci su uklonjeni: prilozi se popunjavaju direktno na originalnim PDF stranicama TD. */
     panel.innerHTML = `<div class="tk-split">
       <div class="tk-stack" style="gap:20px">
-      ${annexesCard() || '<section class="tk-card tk-card-body tk-small tk-muted">Tenderska dokumentacija nema dokumenata iz kojih se mogu izdvojiti prilozi.</section>'}
+      ${pdfVersionCard()}
+      ${annexesCard() || (state.annexes || []).some((d) => d.word) ? annexesCard() : '<section class="tk-card tk-card-body tk-small tk-muted">Tenderska dokumentacija nema dokumenata iz kojih se mogu izdvojiti prilozi.</section>'}
       </div>
       <aside class="tk-stack" style="gap:20px">
         ${noticeCard(o.notice)}

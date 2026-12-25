@@ -106,7 +106,7 @@
   }
 
   /** Približne širine znakova (Times/Arial), da se nađe gdje u dijelu teksta počinje crta ("Datum:____" nije ravnomjerno). */
-  const charWidth = (ch) => (/[_0-9]/.test(ch) ? 0.5 : /[\s.,:;'|!()[\]/iljtf-]/.test(ch) ? 0.29 : /[A-ZČĆŽŠĐmw%]/.test(ch) ? 0.7 : 0.47);
+  const charWidth = (ch) => (ch === "…" ? 1 : /[_0-9]/.test(ch) ? 0.5 : /[\s.,:;'|!()[\]/iljtf-]/.test(ch) ? 0.29 : /[A-ZČĆŽŠĐmw%]/.test(ch) ? 0.7 : 0.47);
   /** Lijeva ivica svakog znaka u dijelu teksta, i desna ivica posljednjeg. */
   function charEdges(it) {
     const widths = [...it.str].map(charWidth);
@@ -128,9 +128,9 @@
     return out;
   }
 
-  /** "______ + ____/100": crta za iznos slovima i crta za feninge su dva polja. */
-  function plusBetween(line, from, to) {
-    return lineChars(line).some(({ ch, x }) => ch === "+" && x > from - 2 && x < to + 2);
+  /** Dvije bliske crte su jedno polje samo kad je između njih kosa crta ili tačka ("___/____", "__.__"); "+" i zarez ih dijele. */
+  function dividedBetween(line, from, to) {
+    return lineChars(line).some(({ ch, x }) => x > from && x < to && !/[\s/._…]/.test(ch));
   }
 
   /** Crte za upis ("_____", "[___/____/___]", "[…………]") u redu, s pozicijom i širinom. */
@@ -150,7 +150,7 @@
     const merged = [];
     for (const run of runs.sort((a, b) => a.x - b.x)) {
       const last = merged[merged.length - 1];
-      if (last && run.x - (last.x + last.w) < 14 && Math.abs(run.y - last.y) < 2 && !plusBetween(line, last.x + last.w, run.x)) {
+      if (last && run.x - (last.x + last.w) < 14 && Math.abs(run.y - last.y) < 2 && !dividedBetween(line, last.x + last.w, run.x)) {
         last.w = run.x + run.w - last.x;
         last.segments.push(...run.segments);
       } else {
@@ -180,10 +180,10 @@
       { re: /^izjavu dao\b/, kind: "blank", span: 1, values: [v["firma.ovlasteno_lice"]], hints: ["ime i prezime"] },
       { re: /^procenat ponudenog popusta/, kind: "blank", span: 1, values: [String(v["ponuda.popust_procenat"] || "").replace(/\s*%$/, ""), money(v["ponuda.popust"])], hints: ["% popusta", "iznos popusta"] },
       { re: /^popustom bez pdv/, kind: "cell", values: [money(v["ponuda.cijena_s_popustom"])] },
-      { re: /sa ukljucenim popustom|sa popustom bez pdv/, kind: "auto", values: [money(v["ponuda.cijena_s_popustom"])] },
+      { re: /sa ukljucenim popustom|sa popustom bez pdv|^ukupna cijena sa ponudenim popustom bez pdv/, kind: "auto", values: [money(v["ponuda.cijena_s_popustom"])] },
       { re: /^popust\b|popust koji dajemo/, kind: "auto", values: [money(v["ponuda.popust"])] },
       { re: /^(\d\.\s*)?cijena nase ponude bez pdv|^ukupna cijena u km bez pdv|^ukupno bez pdv/, kind: "auto", values: [money(v["ponuda.cijena_bez_pdv"])] },
-      { re: /^pdv na cijenu|^pdv \(|^iznos pdv/, kind: "auto", values: [money(v["ponuda.pdv"])] },
+      { re: /^pdv na cijenu|^pdv \(|^iznos pdv|^pdv:?$/, kind: "auto", values: [money(v["ponuda.pdv"])] },
       { re: /ukupna cijena za ugovor|^ukupno cijena u km sa|^ukupno sa pdv/, kind: "auto", values: [money(v["ponuda.ukupno"])] },
       { re: /^\(?slovima(?!.*odnosno).*\/\s*100/, kind: "blank", values: [money(v["ponuda.slovima"]).replace(/\s+i\s+\d{2}\/100$/, ""), (/(\d{2})\/100/.exec(v["ponuda.slovima"] || "") || [])[1]], hints: ["iznos slovima", "feninga"] },
       { re: /^\(?slovima(?!.*odnosno)/, kind: "blank", values: [money(v["ponuda.slovima"])], hints: ["iznos slovima"] },
@@ -242,6 +242,10 @@
       [/(ziro|transakcijsk?i?ski)[ -]?racun( (dobavljaca|izvodaca|ponudaca))?( br\w*\.?)?:?$/, null, v["firma.racun"], "broj računa"],
       [/otvoren kod$/, null, String(v["firma.banka"] || "").replace(/[\s-]*bank[ae]$/i, ""), "banka"],
       [/zastupa direktor:?$/, null, v["firma.ovlasteno_lice"], "direktor"],
+      [/na adresi:?$/, null, v["firma.adresa"], "ulica i broj"],
+      [/sjediste se nalazi u$/, null, v["mjesto"], "grad/općina"],
+      [/na raspolaganju$/, /^zaposlenika/, "", "broj osoba"],
+      [/rukovodeceg osoblja$/, null, "", "broj osoba"],
       [/suda u$/, null, "", "sjedište suda"],
       [/pod brojem:?$/, null, "", "broj upisa u registar"],
       [/iznosi:?$/, /^km bez/, v["ponuda.cijena_s_popustom"], "cijena bez PDV-a"],
@@ -281,13 +285,58 @@
     const reaches = (h) => h.x1 <= main.left[1] - inside(main.left) + 1 && h.x2 >= main.right[0] + inside(main.right) - 1;
     const cuts = (verticals.horizontals || []).filter((h) => reaches(h) && h.y < header.y - 2).map((h) => h.y)
       .sort((a, b) => b - a).filter((y, i, all) => i === 0 || all[i - 1] - y > 4);
-    if (cuts.length < 2) return [];
-    const [top, bottom] = cuts;
+    // Prvi pravi red ispod zaglavlja (sjenčenje zaglavlja ostavlja uske trake).
+    const row = cuts.findIndex((y, i) => i + 1 < cuts.length && y - cuts[i + 1] > 28);
+    if (row < 0) return [];
+    const top = cuts[row];
+    const bottom = cuts[row + 1];
     const text = [values["firma.naziv"], values["firma.sjediste"], values["firma.id_broj"] ? `ID broj: ${values["firma.id_broj"]}` : ""].filter(Boolean);
     const size = Math.min(10, (top - bottom - 6) / (text.length * 1.25 || 1));
     if (size < 6) return [];
     const out = text.map((t, i) => ({ x: main.x1 + 5, y: top - 3 - size - i * size * 1.25, size, text: t, hint: "", maxWidth: main.x2 - main.x1 - 10 }));
     if (vat) out.push({ x: (vat.x1 + vat.x2) / 2 - 8, y: (top + bottom) / 2 - 3, size: 11, text: values["firma.u_sistemu_pdv"] || "", hint: "DA/NE" });
+    return out;
+  }
+
+  const TOTALS = [[/popustom i pdv|sa pdv/, "ukupno"], [/iznos pdv/, "pdv"], [/(ukljucenim|uracunatim|ponudenim|sa) popustom/, "cijena_s_popustom"], [/^popust|iznos popusta/, "popust"], [/cijena bez pdv/, "cijena_bez_pdv"]];
+
+  /** Tabela cijene u izjavi bez lotova: zaglavlje "Ukupna cijena bez PDV-a | Popust | … | sa PDV-om", red jedinica (KM, %) i prazan red. */
+  function totalsTableFields(lines, values, verticals) {
+    const units = lines.find((l) => /^(km|%)( (km|%)){3,}$/.test(l.norm));
+    if (!units || lines.some((l) => /^lot\s*-?\s*\d{1,2}$/.test(l.norm))) return [];
+    const cells = cellsAt(verticals, units.y);
+    const cuts = [...new Set((verticals.horizontals || []).filter((h) => cells[0] && h.x1 <= cells[0].x2 && h.x2 >= cells[0].x1 && h.y < units.y).map((h) => Math.round(h.y)))].sort((a, b) => b - a).filter((y, i, all) => i === 0 || all[i - 1] - y > 4);
+    if (cuts.length < 2) return [];
+    const out = cells.map((c) => {
+      const title = norm(textIn(lines, c.x1, c.x2, units.y + 6, units.y + 75));
+      const key = TOTALS.find(([re]) => re.test(title))?.[1];
+      const percent = textIn(lines, c.x1, c.x2, units.y - 2, units.y + 2).trim() === "%";
+      const text = key === "popust" && percent ? String(values["ponuda.popust_procenat"] || "").replace(/\s*%$/, "") : money(values[`ponuda.${key}`]);
+      return key && { x: c.x1 + 5, y: (cuts[0] + cuts[1]) / 2 - 3, size: 11, text, hint: "iznos", maxWidth: c.x2 - c.x1 - 10 };
+    });
+    // Samo potpuno prepoznata tabela: svaka kolona ima svoj iznos.
+    return out.length >= 4 && out.every(Boolean) ? out : [];
+  }
+
+  /** Obrazac s jednom stavkom: crta u koloni "Ukupna cijena bez PDV-a" i popust upisan kao "PROCENAT … / IZNOS PONUĐENOG / POPUSTA". */
+  function priceSummaryFields(lines, values, verticals, runsByLine) {
+    const out = [];
+    const put = (run, text, hint) => { run.used = true; out.push({ x: run.x + 3, y: run.y + 1.5, size: Math.min(11, run.size), text, hint, maxWidth: run.w }); };
+    lines.forEach((line, index) => {
+      if (/^procenat ponudenog iznos ponudenog$/.test(line.norm)) {
+        const run = [1, 2, 3].flatMap((k) => runsByLine[index + k] || []).find((x) => !x.used);
+        if (run) put(run, String(values["ponuda.popust_procenat"] || "").replace(/\s*%$/, ""), "%");
+        const cell = cellRight(line, verticals);
+        if (cell && cell.end !== Infinity) out.push({ x: cell.start + 6, y: line.y, size: Math.min(11, line.size), text: money(values["ponuda.popust"]), hint: "iznos popusta", maxWidth: cell.end - cell.start - 10 });
+      }
+      if (!/^ukupna cijena bez pdv|ukupna cijena bez pdv-?a?$/.test(line.norm)) return;
+      const title = line.items[line.items.length - 1];
+      const column = cellsAt(verticals, line.y).find((c) => title.x >= c.x1 && title.x <= c.x2);
+      if (!column || cellsAt(verticals, line.y).length !== 3) return;
+      const rowIndex = lines.findIndex((l, k) => k > index && line.y - l.y < 90 && runsByLine[k].some((x) => !x.used && x.x >= column.x1 - 2 && x.x + x.w <= column.x2 + 2));
+      const run = rowIndex >= 0 && runsByLine[rowIndex].find((x) => !x.used && x.x >= column.x1 - 2);
+      if (run) put(run, money(values["ponuda.cijena_bez_pdv"]), "cijena bez PDV-a");
+    });
     return out;
   }
 
@@ -559,7 +608,13 @@
       const found = matchRows(rows, items);
       rows = rows.filter((row, i) => !row.shifted || found[i] >= 0);
     }
-    if (!rows.length || !items.length) return { fields, rows: rows.length, filled: 0, unpriced: 0, unused: [] };
+    // Obrazac koji ima samo ukupnu cijenu (stavke su u drugom prilogu) nema kolonu količine.
+    const summary = !pages.some(({ lines }) => lines.some((l) => /kolicin/.test(l.norm))) && pages.some(({ lines }) => lines.some((l) => /^ukupno bez pdv|ukupna cijena bez pdv/.test(l.norm)));
+    if (!rows.length || !items.length) {
+      // "Sastavni dio Obrasca za cijenu ponude je ANEKS 10. ove TD-je – Ponuda-Specifikacija radova."
+      const itemsAnnex = summary ? /sastavni dio obrasca za cijenu.{0,20}?(?:aneks|prilog) ?(\d{1,2})/.exec(pages.flatMap(({ lines }) => lines.map((l) => l.norm)).join(" "))?.[1] : null;
+      return { summary, itemsAnnex, fields, rows: rows.length, filled: 0, unpriced: 0, unused: [] };
+    }
     const pairs = matchRows(rows, items);
     let filled = 0;
     let unpriced = 0;
@@ -575,7 +630,7 @@
     // "UKUPNA CIJENA (BEZ PDV-a) ZEMLJANI RADOVI:" ispod stavki poglavlja.
     const nets = categories.map((c) => ({ key: titleKey(c.title), net: c.net }));
     pages.forEach(({ lines, verticals }, page) => lines.forEach((line) => {
-      const title = /^ukupn\w*( cijena)?( u km)? ?\(?bez pdv ?-? ?a?\)? ?:? ?(.*?):?$/.exec(line.norm)?.[3];
+      const title = /^ukupn\w*( cijena)?( u km)? ?\(?bez pdv ?-? ?a?\)? ?:? ?(.*?):?$/.exec(line.norm)?.[3] || /^ukupno:? (.+?):?$/.exec(line.norm)?.[1];
       const key = titleKey(title || "");
       const starting = nets.filter((c) => key && c.key.startsWith(key));
       const match = nets.find((c) => key && c.key === key) || (starting.length === 1 ? starting[0] : null);
@@ -591,7 +646,7 @@
 
   /** Naziv poglavlja bez rednog broja ("II ZEMLJANI RADOVI" -> "zemljani radovi"). */
   function titleKey(title) {
-    return norm(title).replace(/^([ivxlcdm]+|\d+)[.)\s-]+/, "");
+    return norm(title).replace(/^([ivxlcdm]+|\d+|[a-z])[.)\s]+\s*(?=\S{3})/, "").replace(/\s*-\s*/g, "-");
   }
 
   /** Vrijednosti za jedan prilog. U obrazac jednog lota nikad ne ide zbir svih lotova: bez cijena tog lota iznosi ostaju prazni. */
@@ -634,19 +689,22 @@
     return text;
   }
 
-  function detectFields(lines, values, categories, verticals = [], lots = null, documents = []) {
+  function detectFields(lines, values, categories, verticals = [], lots = null, documents = [], options = {}) {
     const fields = [];
     const allValues = values;
     // Tabela po lotovima samo kad su kolone zaista cijena, popust i PDV.
     if (lots && lines.some((l) => /popust/.test(l.norm)) && lines.some((l) => /iznos pdv/.test(l.norm))) lines.forEach((line) => fields.push(...lotRowFields(line, lots, verticals)));
     const runsByLine = lines.map(blankRuns);
+    fields.push(...totalsTableFields(lines, values, verticals), ...priceSummaryFields(lines, values, verticals, runsByLine));
     fields.push(...bidderTableFields(lines, values, verticals), ...documentListFields(lines, documents, verticals, runsByLine));
     const used = new Set();
     const ruleList = rules(values);
-    const recap = categories.map((c) => ({ key: norm(c.title).replace(/^([ivxlcdm]+|\d+)[.)\s-]+/, ""), net: c.net }));
+    const recap = categories.map((c) => ({ key: titleKey(c.title), net: c.net }));
     // Zbirovi kategorija samo u rekapitulaciji (ispod njenog naslova), ne u naslovima kategorija tabele stavki.
     const pageText = lines.map((l) => l.norm).join(" ");
     const recapStart = lines.findIndex((l) => /rekapitulacij/.test(l.norm));
+    // Nastavak rekapitulacije na sljedećoj stranici: nazivi poglavlja bez ijedne odštampane količine.
+    const recapContinued = !!options.recapContinues && recapStart < 0;
 
     /** Vrijednost na crtu; datum na "[___/____/___]" ide dan, mjesec i godina svaki na svoju. */
     function write(run, value, hint) {
@@ -670,14 +728,26 @@
       let rule = ruleList.find((r) => r.re.test(label) && (!r.page || r.page.test(pageText)));
       let values;
       let hints = [];
-      if (rule) {
+      if (rule && /^ukupno bez pdv/.test(label) && lines.slice(Math.max(0, index - 2), index).some((l) => /^pdv:?$/.test(l.norm))) {
+        // Greška u obrascu: red ispod PDV-a treba biti "sa PDV-om". Ne pogađa se, korisnik potvrđuje.
+        values = [""];
+        hints = ["provjeriti: sa PDV-om?"];
+      } else if (rule) {
         values = rule.values;
         hints = rule.hints || [];
       } else {
         // Rekapitulacija obrasca za cijenu: "II ZEMLJANI RADOVI" s praznom ćelijom.
-        const key = label.replace(/^([ivxlcdm]+|\d+)[.)\s-]+/, "");
-        const match = recapStart >= 0 && index > recapStart ? recap.find((c) => c.key && key === c.key) : null;
+        const key = titleKey(label);
+        const next = lines[index + 1] && Math.abs(lines[index + 1].x - (line.items[1]?.x ?? line.x)) < 4 ? titleKey(`${key} ${lines[index + 1].norm}`) : "";
+        const match = recapStart >= 0 && index > recapStart || recapContinued ? recap.find((c) => c.key && (key === c.key || next === c.key)) : null;
         if (!match) return;
+        // Tabela rekapitulacije može imati više praznih kolona (JM, količina, cijena): iznos ide u posljednju.
+        const wide = cellsAt(verticals, line.y).filter((c) => c.x1 >= line.right - 1);
+        if (wide.length > 1) {
+          const cell = wide[wide.length - 1];
+          fields.push({ x: cell.x1 + 3, y: line.y, size: Math.min(10, line.size), text: match.net, hint: "zbir", maxWidth: cell.x2 - cell.x1 - 8, align: "right" });
+          return;
+        }
         rule = { kind: "cell", recap: true };
         values = [match.net];
       }
@@ -702,7 +772,7 @@
       }
       if (rule.kind === "blank") return;
       // Ćelija: desno od oznake, u ćeliji koju omeđuju linije tabele; preskače se ako u njoj već ima teksta.
-      const hint = (rule.hints || [])[0] || line.text.replace(/[:\s]+$/, "").slice(0, 28);
+      const hint = hints[0] || line.text.replace(/[:\s]+$/, "").slice(0, 28);
       const cell = cellRight(line, verticals);
       // Ćelija mora biti zatvorena linijom i s desne strane; red koji ide do ivice tabele (npr. naslov
       // kategorije u tabeli stavki) nije polje za upis.
@@ -733,8 +803,11 @@
   /** Poruka iznad stranica: koliko je stavki dobilo cijenu i šta treba provjeriti. Null ako prilog nema tabelu cijena. */
   function priceNote(prices, title) {
     const name = title ? `${title}: ` : "";
+    if (!prices.rows && prices.summary && /cijen\w* ponud/i.test(title || "")) {
+      return { warning: false, text: `${name}ovaj obrazac ima samo ukupnu cijenu, bez stavki.${prices.itemsAnnex ? ` Stavke s jediničnim cijenama su u Prilogu ${prices.itemsAnnex}.` : ""}` };
+    }
     if (!prices.rows) {
-      return /cijen\w* ponud/i.test(title || "") ? { warning: true, text: `${name}tabela stavki nije prepoznata, pa jedinične cijene i iznose upišite ručno.` } : null;
+      return /cijen\w* ponud/i.test(title || "") && !prices.summary ? { warning: true, text: `${name}tabela stavki nije prepoznata, pa jedinične cijene i iznose upišite ručno.` } : null;
     }
     if (!prices.filled) return { warning: true, text: `${name}cijene nisu upisane jer u kalkulatoru za ovaj obrazac nema cijena (stavki u obrascu: ${prices.rows}).` };
     const problems = [];
@@ -957,7 +1030,7 @@
           pages.push(info);
           if (!page.rotate) {
             const { lines, verticals } = content[number - part.from];
-            const auto = [...detectFields(lines, partValues(data, part.lot), categories, verticals, data.lots, data.documents || []), ...prices.fields[number - part.from]];
+            const auto = [...detectFields(lines, partValues(data, part.lot), categories, verticals, data.lots, data.documents || [], { recapContinues: content.slice(0, number - part.from).some((c) => c.lines.some((l) => /rekapitulacij/.test(l.norm))) }), ...prices.fields[number - part.from]];
             applyEdits(withKeys(auto), edits).forEach((f) => addField(info, fit(f)));
           } else {
             applyEdits([], edits).forEach((f) => addField(info, f));
@@ -1122,5 +1195,5 @@
     }
   }
 
-  window.TkPdfFill = { open, _detect: { textLines, blankRuns, detectFields, norm, partValues, priceTable, priceNote, quantities, verticalLines, withKeys, applyEdits, collectEdits } };
+  window.TkPdfFill = { open, forget: () => sources.clear(), _detect: { textLines, blankRuns, detectFields, norm, partValues, priceTable, priceNote, quantities, verticalLines, withKeys, applyEdits, collectEdits } };
 })();

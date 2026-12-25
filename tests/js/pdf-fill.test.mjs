@@ -272,3 +272,37 @@ test("ručna cijena se označava kad se u kalkulatoru promijeni, i ostaje označ
   // Polje koje više nije prepoznato ne nestaje.
   assert.deepEqual(Array.from(applyEdits([], edits), (f) => [f.text, f.x, f.added]), [["2,00", 30, true]]);
 });
+
+/* ---------- Obrasci kao u Word dokumentaciji (zbirna rekapitulacija, izjava bez lotova) ---------- */
+
+const grid = (xs, ys, y1 = 100, y2 = 720) => Object.assign(xs.map((x) => ({ x, y1, y2 })), { horizontals: ys.map((y) => ({ y, x1: xs[0], x2: xs[xs.length - 1] })) });
+
+test("rekapitulacija s više kolona: iznos u posljednju, naziv s oznakom A-L i u dva reda", () => {
+  const xs = [50, 80, 280, 330, 390, 460, 540];
+  const categories = [{ title: "Iskop i zatrpavanje potisnog cjevovoda", net: "4.020,00" }, { title: "ARMIRANO-BETONSKI RADOVI", net: "3.328,60" }];
+  const lines = page(item("ZBIRNA REKAPITULACIJA", 200, 700), item("A", 60, 660, { w: 6 }), item("ISKOP I ZATRPAVANJE", 85, 660, { w: 120 }), item("POTISNOG Cjevovoda", 85, 646, { w: 110 }), item("B", 60, 620, { w: 6 }), item("ARMIRANO- BETONSKI RADOVI", 85, 620, { w: 160 }));
+  const fields = detectFields(lines, values, categories, grid(xs, []));
+  assert.deepEqual(texts(fields), ["4.020,00", "3.328,60"]);
+  assert.ok(fields.every((f) => f.x > 460));
+});
+
+test("drugi red 'UKUPNO BEZ PDV-a' ispod PDV-a se ne pogađa nego označava", () => {
+  const v = { ...values, "ponuda.cijena_bez_pdv": "100,00", "ponuda.pdv": "17,00" };
+  const lines = page(item("UKUPNO BEZ PDV-a", 300, 600, { w: 90 }), item("PDV", 330, 580, { w: 20 }), item("UKUPNO BEZ PDV-a", 300, 560, { w: 90 }));
+  assert.deepEqual(texts(detectFields(lines, v, [], grid([50, 280, 460, 540], []))), ["100,00", "17,00", "<provjeriti: sa PDV-om?>"]);
+});
+
+test("tabela cijene u izjavi bez lotova", () => {
+  const v = { ...values, "ponuda.cijena_bez_pdv": "100,00", "ponuda.popust_procenat": "5,00 %", "ponuda.popust": "5,00", "ponuda.cijena_s_popustom": "95,00", "ponuda.pdv": "16,15", "ponuda.ukupno": "111,15" };
+  const xs = [50, 150, 200, 310, 400, 520];
+  const lines = page(item("Ukupna cijena bez PDV-a", 55, 600, { w: 90 }), item("Popust", 160, 600, { w: 30 }), item("Ukupna cijena bez PDV-a sa", 205, 610, { w: 100 }), item("uključenim popustom", 205, 596, { w: 90 }), item("Iznos PDV-a", 320, 600, { w: 60 }), item("Ukupna cijena sa uračunatim", 405, 610, { w: 110 }), item("popustom i PDV-om", 405, 596, { w: 90 }),
+    ...[[95, "KM"], [170, "%"], [250, "KM"], [350, "KM"], [455, "KM"]].map(([x, t]) => item(t, x, 570, { w: 14 })));
+  assert.deepEqual(texts(detectFields(lines, v, [], grid(xs, [630, 582, 562, 530]))), ["100,00", "5,00", "95,00", "16,15", "111,15"]);
+});
+
+test("obrazac samo s ukupnom cijenom upućuje na prilog sa stavkama", () => {
+  const lines = page(item("UKUPNO BEZ PDV-a:", 300, 600, { w: 90 }), item("Sastavni dio Obrasca za cijenu ponude je ANEKS 10. ove TD-je", 60, 300, { w: 300 }));
+  const note = priceNote(priceTable([{ lines, verticals: [] }], [calcItem("Iskop", 1, "1,00", "1,00")], []), "Prilog 3 – Obrazac za cijenu ponude");
+  assert.equal(note.warning, false);
+  assert.match(note.text, /samo ukupnu cijenu.*Prilogu 10/);
+});

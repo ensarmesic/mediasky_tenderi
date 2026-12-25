@@ -31,6 +31,8 @@ class TenderAnalysisController extends Controller
     public const MAX_FILES = 20;
     public const MAX_FILE_BYTES = 50 * 1024 * 1024;
     public const MAX_TOTAL_BYTES = 150 * 1024 * 1024;
+    /** Veći PDF-ovi su skenirani i ne porede se s Wordom. */
+    private const MAX_PAIR_BYTES = 20 * 1024 * 1024;
     private const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'xlsx', 'txt', 'csv'];
     private const PROGRESS_SECTIONS = ['requirements', 'required_documents', 'risks', 'clarifications'];
     /** Nakon ovoliko sekundi u redu čekanja pretpostavljamo da pozadinski radnik ne radi. */
@@ -224,7 +226,40 @@ class TenderAnalysisController extends Controller
         }
         $this->failedFile = null;
 
-        return $saved;
+        return $role === TenderDocument::ROLE_OPENING ? $saved : $this->pairPdfVersions($saved);
+    }
+
+    /**
+     * Isti dokument poslan i kao Word i kao PDF: analizira se jednom (Word), a PDF postaje njegova verzija za
+     * popunjavanje priloga. Bez toga bi se isti uslovi i stavke čitali i platili dvaput.
+     *
+     * @param  list<TenderDocument>  $saved
+     * @return list<TenderDocument>
+     */
+    private function pairPdfVersions(array $saved): array
+    {
+        $disk = Storage::disk('local');
+        $words = array_filter($saved, fn (TenderDocument $d) => $d->isWord());
+        foreach ($words as $word) {
+            foreach ($saved as $key => $document) {
+                if (!$document->isPdf() || $document->size > self::MAX_PAIR_BYTES) {
+                    continue;
+                }
+                try {
+                    $result = app(\App\Services\Offers\PdfVersion::class)->compare((string) $disk->get($word->path.'.txt'), $disk->path($document->path));
+                } catch (\Throwable) {
+                    continue; // skeniran ili zaštićen PDF ostaje zaseban dokument
+                }
+                if (\App\Services\Offers\PdfVersion::isSameDocument($result)) {
+                    $disk->move($document->path, $word->pdfVersionPath());
+                    $document->delete();
+                    unset($saved[$key]);
+                    break;
+                }
+            }
+        }
+
+        return array_values($saved);
     }
 
     private function unreadableMessage(\RuntimeException $e, ?UploadedFile $file): string

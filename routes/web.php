@@ -7,6 +7,7 @@ use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\OfferCheckController;
 use App\Http\Controllers\OfferController;
 use App\Http\Controllers\OfferEditsController;
+use App\Http\Controllers\PdfVersionController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SpreadsheetController;
 use App\Http\Controllers\TenderAnalysisController;
@@ -107,6 +108,11 @@ Route::prefix('api')->middleware('session.user')->controller(OfferController::cl
     Route::put('/analyses/{id}/portal-notice', 'saveNotice');
     Route::post('/price-form', 'priceForm');
     Route::post('/price-history/suggest', 'suggestPrices');
+});
+// PDF verzija tenderske dokumentacije koja je ubačena kao Word
+Route::prefix('api/analyses/{id}/documents/{documentId}/pdf')->middleware('session.user')->controller(PdfVersionController::class)->group(function () {
+    Route::get('/', 'show');
+    Route::post('/', 'store')->middleware('throttle:10,1');
 });
 // Ručne izmjene u popunjenim prilozima i podaci s kartice Obrasci
 Route::prefix('api/analyses/{id}')->middleware('session.user')->controller(OfferEditsController::class)->group(function () {

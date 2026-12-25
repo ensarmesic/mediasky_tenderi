@@ -126,7 +126,9 @@ class OfferController extends Controller
                 'id' => $document->id,
                 'name' => $document->original_name,
                 'role' => $document->role,
-                'url' => "/api/analyses/{$analysis->id}/documents/{$document->id}",
+                'url' => "/api/analyses/{$analysis->id}/documents/{$document->id}".($document->isWord() ? '/pdf' : ''),
+                // Word dokument: prilozi postoje tek kad se doda njegova PDF verzija.
+                'word' => $document->isWord(),
                 'pdf' => $found !== null,
                 'pages' => $found['pages'] ?? null,
                 'annexes' => $found['annexes'] ?? [],

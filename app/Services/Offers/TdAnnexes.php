@@ -33,18 +33,16 @@ final class TdAnnexes
      */
     public function forDocument(TenderDocument $document): ?array
     {
-        if (strtolower(pathinfo($document->original_name, PATHINFO_EXTENSION)) !== 'pdf' && $document->mime_type !== 'application/pdf') {
-            return null;
-        }
         $disk = Storage::disk('local');
-        if (!$disk->exists($document->path)) {
+        $path = $document->annexPath();
+        if ($path === null) {
             return null;
         }
-        $key = 'td-annexes:v2:'.$document->id.':'.$disk->size($document->path).':'.$disk->lastModified($document->path);
+        $key = 'td-annexes:v2:'.$document->id.':'.$disk->size($path).':'.$disk->lastModified($path);
 
-        return Cache::remember($key, now()->addDays(30), function () use ($disk, $document) {
+        return Cache::remember($key, now()->addDays(30), function () use ($disk, $path) {
             try {
-                $pages = array_map(fn ($page) => (string) $page->getText(), (new Parser())->parseFile($disk->path($document->path))->getPages());
+                $pages = array_map(fn ($page) => (string) $page->getText(), (new Parser())->parseFile($disk->path($path))->getPages());
             } catch (Throwable) {
                 return null;
             }
@@ -70,7 +68,7 @@ final class TdAnnexes
             if ($this->forDocument($document) === null) {
                 continue;
             }
-            $pages = array_map(fn ($page) => (string) $page->getText(), (new Parser())->parseFile(Storage::disk('local')->path($document->path))->getPages());
+            $pages = array_map(fn ($page) => (string) $page->getText(), (new Parser())->parseFile(Storage::disk('local')->path($document->annexPath()))->getPages());
             $out['text'] .= implode("\n", $pages)."\n";
             foreach ($found[$i]['annexes'] as $annex) {
                 if (!empty($annex['replaced_by'])) {
